@@ -5,6 +5,8 @@ require_once __DIR__ . '/core.php';
 const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card'];
 // The board's post-its are records like any other; the assistant keeps to the diary kinds.
 const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal'];
+// Pontos por item cumprido. Tudo nasce normal.
+const CV_WEIGHTS = ['leve' => 5, 'normal' => 10, 'pesado' => 20];
 const CV_CARD_COLORS = ['amarelo','azul','verde','rosa','branco'];
 
 function cv_text($value, int $max = 1000): string {
@@ -59,6 +61,14 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if ($out['recurrence'] === 'weekly' && !$out['weekdays']) cv_fail('Escolha ao menos um dia da semana.');
         $out['completed_dates'] = $old['completed_dates'] ?? [];
         $out['order'] = cv_int($d['order'] ?? ($old['order'] ?? 0), 0, 9999);
+        // Peso na pontuação. Forms that do not show it keep the stored one.
+        $out['weight'] = cv_enum($d['weight'] ?? ($old['weight'] ?? 'normal'), array_keys(CV_WEIGHTS));
+        if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
+    }
+    // Meta do ano vive o ano todo; objetivo nasce a qualquer hora, com prazo.
+    if ($kind === 'goal') {
+        $out['scope'] = cv_enum($d['scope'] ?? ($old['scope'] ?? 'objetivo'), ['ano','objetivo']);
+        if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
     }
     if ($kind === 'task') $out += ['area' => cv_enum($d['area'] ?? 'pessoal',['pessoal','casa','trabalho']), 'priority' => cv_enum($d['priority'] ?? 'normal',['baixa','normal','alta'])];
     if (in_array($kind,['event','meal','workout','habit','task'],true)) {
@@ -118,6 +128,8 @@ function cv_save(string $user, array $input, string $source = 'web'): array {
     if ($kind === 'transaction') $day = substr($day,0,7) . '-01';
     if (!is_array($input['details'] ?? [])) cv_fail('Detalhes inválidos.');
     $details = cv_details($kind,$input['details'] ?? [],$old['details'] ?? []);
+    // A year goal is due on the last day of its year.
+    if ($kind === 'goal' && $details['scope'] === 'ano') $day = ($day !== '' ? substr($day,0,4) : date('Y')) . '-12-31';
     $title = cv_text($input['title'] ?? '',200);
     // A transaction with no description is filed under its category.
     if ($title === '' && $kind === 'transaction') $title = $details['category'];
@@ -151,7 +163,11 @@ function cv_mark(string $user, array $input, string $source = 'web', bool $archi
         if (!in_array($old['kind'],['task','habit','workout','event','goal'],true) || $status === 'archived') cv_fail('Este registro não pode ser concluído.');
         if (!is_bool($input['done'] ?? null)) cv_fail('Informe done como verdadeiro ou falso.');
         $day = cv_day($input['day'] ?? date('Y-m-d'));
-        if (($details['recurrence'] ?? 'once') === 'once') $status = $input['done'] ? 'done' : 'open';
+        if (($details['recurrence'] ?? 'once') === 'once') {
+            $status = $input['done'] ? 'done' : 'open';
+            // The day it was finished: a goal becomes a dated trophy, a task scores that week.
+            if ($input['done']) $details['completed_at'] = $day; else unset($details['completed_at']);
+        }
         else {
             $dates = array_values(array_diff($details['completed_dates'] ?? [],[$day]));
             if ($input['done']) $dates[] = $day;

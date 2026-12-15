@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/server/legacy.php';
+require_once __DIR__ . '/server/statement.php';
+require_once __DIR__ . '/server/score.php';
 cv_headers();
 try {
     cv_session();
@@ -19,12 +21,16 @@ try {
         setcookie(session_name(),'',cv_cookie(1));
         cv_json(['ok'=>true]);
     }
-    if ($action === 'bootstrap') cv_json(['ok'=>true,'data'=>['user'=>$user,'today'=>date('Y-m-d'),'records'=>cv_list($uid),'settings'=>cv_settings_safe(cv_settings($uid)),'csrf'=>$_SESSION['csrf'],'mcp_url'=>cv_resource()]]);
+    if ($action === 'bootstrap') cv_json(['ok'=>true,'data'=>['user'=>$user,'today'=>date('Y-m-d'),'records'=>cv_list($uid),'settings'=>cv_settings_safe(cv_settings($uid)),'csrf'=>$_SESSION['csrf'],'mcp_url'=>cv_resource(),'score'=>cv_score($uid)]]);
     if ($action === 'list') cv_json(['ok'=>true,'data'=>cv_list($uid,$input)]);
+    if ($action === 'score') cv_json(['ok'=>true,'data'=>cv_score($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null)]);
+    if ($action === 'goals') cv_json(['ok'=>true,'data'=>cv_goals($uid,is_string($_GET['year'] ?? null) ? $_GET['year'] : date('Y'))]);
     if ($action === 'save' && $post) $data = cv_save($uid,$input);
     elseif ($action === 'mark' && $post) $data = cv_mark($uid,$input);
     elseif ($action === 'archive' && $post) $data = cv_mark($uid,$input,'web',true);
     elseif ($action === 'import' && $post) $data = cv_import_snapshot($uid,$input);
+    elseif ($action === 'statement_preview' && $post) $data = ['rows' => cv_statement_parse($uid, cv_text($input['csv'] ?? '', 400000))];
+    elseif ($action === 'statement_import' && $post) $data = cv_statement_import($uid, $input['rows'] ?? []);
     elseif ($action === 'migrate' && $post) $data = cv_migrate_legacy($uid);
     elseif ($action === 'settings' && $post) {
         $data = cv_settings($uid);

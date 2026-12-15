@@ -15,7 +15,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
   const listener=createServer();await new Promise(resolve=>listener.listen(0,'127.0.0.1',resolve));const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
   const origin=`http://127.0.0.1:${port}`,base=origin+'/controlevida';
   const password=randomBytes(20).toString('hex');
-  const env={...process.env,CV_CONFIG:path.join(temp,'config.php'),CV_DATA_DIR:path.join(temp,'data'),CV_URL:base,CV_ADMIN_EMAIL:'test@example.com',CV_ADMIN_PASSWORD:password};
+  const env={...process.env,CV_CONFIG:path.join(temp,'config.php'),CV_DATA_DIR:path.join(temp,'data'),CV_URL:base,CV_ADMIN_EMAIL:'test@example.com',CV_ADMIN_NAME:'Marcos Teste Medeiros',CV_ADMIN_PASSWORD:password};
   const setup=spawnSync(php,['scripts/setup.php'],{env,encoding:'utf8'});assert.equal(setup.status,0,setup.stderr);
   // Tests run from controlevida/; the document root is the site root, one level up.
   const server=spawn(php,['-S',`127.0.0.1:${port}`,'-t','..','scripts/router.php'],{env,stdio:['ignore','ignore','pipe'],windowsHide:true});
@@ -74,7 +74,9 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal((await fetch(`${base}/calendar.php`)).status,404,'no feed without a token');
     assert.equal((await fetch(`${base}/calendar.php?t=${'a'.repeat(43)}`)).status,404,'a wrong token looks like nothing');
     // Something dated, something repeating and something that must stay out of the feed.
-    const evt=(await(await api('save',{kind:'event',title:'Reunião PNIP',day:'2026-10-07',details:{time:'09:00',end_time:'10:00',location:'Online'}})).json()).data;
+    // The feed only carries the last 30 days onward, so a fixed date would age out of it.
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+    const evt=(await(await api('save',{kind:'event',title:'Reunião PNIP',day:today,details:{time:'09:00',end_time:'10:00',location:'Online'}})).json()).data;
     const chore=(await(await api('save',{kind:'task',title:'Varrer, passar & limpar',day:'',details:{recurrence:'weekly',weekdays:[1,3],area:'casa'}})).json()).data;
     const secret=(await(await api('save',{kind:'transaction',title:'Salário',day:'2026-10-01',details:{direction:'income',amount_cents:500000,category:'Trabalho'}})).json()).data;
     const token=(await(await api('link',{name:'calendar',enable:true})).json()).data.calendar_token;
@@ -83,7 +85,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal(res.status,200);assert.match(res.headers.get('content-type'),/text\/calendar/);assert.match(res.headers.get('cache-control'),/no-store/);
     const ics=await res.text();
     assert.match(ics,/^BEGIN:VCALENDAR/);assert.match(ics,/END:VCALENDAR\r\n$/);
-    assert.match(ics,/SUMMARY:Reunião PNIP/);assert.match(ics,/DTSTART:20261007T120000Z/,'09:00 in São Paulo is 12:00 UTC');
+    assert.match(ics,/SUMMARY:Reunião PNIP/);assert.match(ics,new RegExp(`DTSTART:${today.replaceAll('-','')}T120000Z`),'09:00 in São Paulo is 12:00 UTC');
     assert.match(ics,/SUMMARY:Varrer\\, passar & limpar/,'commas are escaped, the rest is literal');
     assert.match(ics,/RRULE:FREQ=WEEKLY;BYDAY=MO,WE/);
     assert.doesNotMatch(ics,/Salário|500000/,'money never reaches a feed that lives in a URL');
@@ -287,7 +289,11 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     const client=new Client({name:'controlevida-test',version:'1.0.0'});
     const transport=new StreamableHTTPClientTransport(new URL(base+'/mcp.php'),{requestInit:{headers:{Authorization:`Bearer ${access}`}}});
     await client.connect(transport);
-    const tools=await client.listTools();assert.equal(tools.tools.length,5);
+    const tools=await client.listTools();assert.equal(tools.tools.length,6);
+    const details=tools.tools.find(x=>x.name==='salvar_registro').inputSchema.properties.details.properties;
+    assert.deepEqual([details.weight.enum,details.scope.enum],[['leve','normal','pesado'],['ano','objetivo']],'the assistant can set weights and year goals');
+    const score=await client.callTool({name:'consultar_pontuacao',arguments:{day:'2026-11-11'}});assert.equal(score.isError,undefined);
+    assert.equal(JSON.parse(score.content[0].text).week.from,'2026-11-09');
     const result=await client.callTool({name:'consultar_painel',arguments:{month:'2026-10'}});assert.equal(result.isError,undefined);
     const dashboard=JSON.parse(result.content[0].text);assert.equal(dashboard.finance.balance_cents,13001);
     const written=await client.callTool({name:'salvar_registro',arguments:{kind:'meal',title:'Almoço',day:'2026-10-05',details:{meal:'almoco',notes:'Arroz, feijão e legumes',reflection:'Registro informado pelo usuário.'}}});assert.equal(written.isError,undefined);
@@ -327,6 +333,84 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     const loose=(await(await api('bootstrap')).json()).data.records.find(r=>r.title==='No weekday');
     assert.equal(loose.details.recurrence,'once');assert.equal(loose.details.area,'pessoal');
     assert.equal((await(await api('migrate',{})).json()).data.finance.new_records,0,'the settings button can repeat the import safely');
+  });
+  const get=async query=>(await(await request(`${base}/api.php?action=${query}`)).json()).data;
+  const archiveAll=async records=>{for(const r of records){const now=(await get('list')).find(x=>x.id===r.id);if(now)await api('archive',{id:now.id,revision:now.revision,archived:true});}};
+  await t.test('Nubank statement: clean preview, nothing that is not spending, and no repeats',async()=>{
+    const csv=['Data,Valor,Identificador,Descrição',
+      '05/11/2026,-17.82,nu-1,Compra no débito - SUPERMERCADO EXEMPLO',
+      '05/11/2026,-17.82,nu-1,Compra no débito - SUPERMERCADO EXEMPLO',
+      '05/11/2026,2500.00,nu-2,Transferência recebida pelo Pix - ACME LTDA - 12.345.678/0001-90 - BANCO X (0001) Agência: 1 Conta: 2-3',
+      '06/11/2026,-500.00,nu-3,Aplicação RDB',
+      '07/11/2026,-310.00,nu-4,Transferência enviada pelo Pix - MARCOS T MEDEIROS - •••.123.456-•• - BANCO Y (0002) Agência: 1 Conta: 9-9',
+      '07/11/2026,-40.00,nu-5,Transferência enviada pelo Pix - Marcos Silva - •••.999.888-•• - BANCO Y (0002) Agência: 1 Conta: 1-1',
+      '08/11/2026,-75.00,nu-6,Compra no débito - STREAMING, VIDEO E CIA',
+      '09/11/2026,75.00,nu-7,Estorno - Compra no débito - STREAMING, VIDEO E CIA'].join('\r\n');
+    assert.equal((await api('statement_preview',{csv:'a,b\n1,2'})).status,400,'only a Nubank statement is read');
+    let rows=(await(await api('statement_preview',{csv})).json()).data.rows;
+    const by=id=>rows.find(r=>r.external_id===id);
+    assert.equal(rows.length,7,'a line repeated in the file counts once');
+    assert.deepEqual([by('nu-1').title,by('nu-1').category,by('nu-1').direction,by('nu-1').amount_cents,by('nu-1').day],['SUPERMERCADO EXEMPLO','Alimentação','expense',1782,'2026-11-05']);
+    assert.deepEqual([by('nu-2').title,by('nu-2').direction],['ACME LTDA','income'],'bank details are stripped from the name');
+    assert.equal(by('nu-3').not_spending,true,'an investment is not spending');
+    assert.equal(by('nu-4').not_spending,true,'a Pix to your own account is not spending');
+    assert.equal(by('nu-5').not_spending,false,'someone sharing only your first name is a real expense');
+    assert.deepEqual([by('nu-6').refunded,by('nu-7').refunded,by('nu-6').title],[true,true,'STREAMING, VIDEO E CIA'],'a refund cancels its purchase, commas and all');
+    assert.ok(rows.every(r=>r.already===false));
+    const chosen=rows.filter(r=>!r.not_spending&&!r.refunded);
+    assert.deepEqual(chosen.map(r=>r.external_id),['nu-1','nu-2','nu-5']);
+    let data=(await(await api('statement_import',{rows:chosen})).json()).data;assert.deepEqual(data,{created:3,skipped:0});
+    data=(await(await api('statement_import',{rows:chosen})).json()).data;assert.deepEqual(data,{created:0,skipped:3},'importing the same statement twice adds nothing');
+    rows=(await(await api('statement_preview',{csv})).json()).data.rows;
+    assert.deepEqual(rows.filter(r=>r.already).map(r=>r.external_id),['nu-1','nu-2','nu-5'],'the preview says what is already in');
+    const saved=(await get('list')).filter(r=>chosen.some(c=>c.id===r.id));
+    const market=saved.find(r=>r.id===by('nu-1').id);
+    assert.deepEqual([market.day,market.title,market.details.category,market.details.amount_cents],['2026-11-01','SUPERMERCADO EXEMPLO','Alimentação',1782],'money is filed by month');
+    await archiveAll(saved);
+  });
+  await t.test('year goals live all year, objectives have a deadline, and finishing one is a dated trophy',async()=>{
+    let goal=(await(await api('save',{kind:'goal',title:'Correr 10 km',day:'2027-05-10',details:{scope:'ano'}})).json()).data;
+    assert.deepEqual([goal.day,goal.details.scope],['2027-12-31','ano'],'a year goal is due at the end of its year');
+    goal=(await(await api('save',{id:goal.id,revision:goal.revision,kind:'goal',title:'Correr 10 km',day:'2027-12-31',details:{notes:'Pela orla'}})).json()).data;
+    assert.equal(goal.details.scope,'ano','a form that does not show the scope keeps it');
+    const objective=(await(await api('save',{kind:'goal',title:'Ver vazamento da janela',day:'2027-02-01',details:{}})).json()).data;
+    assert.deepEqual([objective.day,objective.details.scope],['2027-02-01','objetivo']);
+    let year=await get('goals&year=2027');
+    assert.ok(year.goals.some(r=>r.id===goal.id));assert.ok(year.objectives.some(r=>r.id===objective.id));assert.ok(!year.trophies.some(r=>r.id===goal.id));
+    goal=(await(await api('mark',{id:goal.id,revision:goal.revision,day:'2027-03-04',done:true})).json()).data;
+    assert.equal(goal.details.completed_at,'2027-03-04');
+    year=await get('goals&year=2027');
+    assert.ok(year.trophies.some(r=>r.id===goal.id),'done becomes a trophy');assert.ok(!year.goals.some(r=>r.id===goal.id));
+    goal=(await(await api('mark',{id:goal.id,revision:goal.revision,day:'2027-03-04',done:false})).json()).data;
+    assert.equal(goal.details.completed_at,undefined,'undoing takes the trophy back');
+    assert.equal((await request(`${base}/api.php?action=goals&year=dois`)).status,400);
+    await archiveAll([goal,objective]);
+  });
+  await t.test('points come from what is ticked, the target is weekly and a streak keeps its best',async()=>{
+    const week='score&day=2026-11-11';
+    const before=await get(week);
+    let habit=(await(await api('save',{kind:'habit',title:'Treinar',day:'2026-11-09',details:{recurrence:'daily',weight:'pesado'}})).json()).data;
+    let task=(await(await api('save',{kind:'task',title:'Consertar a janela',day:'2026-11-12',details:{area:'casa'}})).json()).data;
+    assert.equal(task.details.weight,'normal','everything starts normal');
+    let s=await get(week);
+    assert.deepEqual([s.week.from,s.week.to],['2026-11-09','2026-11-15'],'the week runs Monday to Sunday');
+    assert.equal(s.possible-before.possible,7*20+10);
+    assert.equal(s.target,Math.ceil(s.possible*0.7/5)*5,'the target is about 70% of the week');
+    for(const day of ['2026-11-09','2026-11-10','2026-11-11'])habit=(await(await api('mark',{id:habit.id,revision:habit.revision,day,done:true})).json()).data;
+    s=await get(week);
+    assert.equal(s.earned-before.earned,60);assert.equal(s.today.earned-before.today.earned,20);
+    let h=s.habits.find(x=>x.id===habit.id);assert.deepEqual([h.streak,h.best,h.weight],[3,3,'pesado']);
+    h=(await get('score&day=2026-11-12')).habits.find(x=>x.id===habit.id);assert.equal(h.streak,3,'a day still open breaks nothing');
+    habit=(await(await api('mark',{id:habit.id,revision:habit.revision,day:'2026-11-13',done:true})).json()).data;
+    h=(await get('score&day=2026-11-13')).habits.find(x=>x.id===habit.id);assert.deepEqual([h.streak,h.best],[1,3],'a missed day restarts the run but keeps the best');
+    task=(await(await api('mark',{id:task.id,revision:task.revision,day:'2026-11-14',done:true})).json()).data;
+    s=await get(week);assert.equal(s.earned-before.earned,60+20+10,'a dated task scores on its own day, whenever it was finished');
+    assert.equal(s.days[3].earned-before.days[3].earned,10);
+    habit=(await(await api('save',{id:habit.id,revision:habit.revision,kind:'habit',title:'Treinar',day:'2026-11-09',details:{recurrence:'daily',weekdays:[]}})).json()).data;
+    assert.equal(habit.details.weight,'pesado','a form that does not show the weight keeps it');
+    assert.equal((await api('save',{kind:'habit',title:'X',day:'',details:{weight:'enorme'}})).status,400);
+    assert.ok((await get('bootstrap')).score.week,'the app gets the week on load');
+    await archiveAll([habit,task]);
   });
   await t.test('web installer is key-protected, one-time, and leaves nothing behind on failure',async()=>{
     const temp2=await mkdtemp(path.join(tmpdir(),'controlevida-install-'));
