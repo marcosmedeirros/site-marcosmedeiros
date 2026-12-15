@@ -15,8 +15,14 @@ Medição dos 67 dias entre 08/10/2026 e 14/12/2026, direto do banco:
 | Treinos      | 2                                     |
 | Agenda       | 1 (outros 5 vieram num único dia)     |
 | Notas        | 3 no ano inteiro                      |
-| Hábitos      | último marcado em 07/10               |
+| Hábitos      | quase todo dia de 01/11 a 19/11; depois, dois em 08/12 e nada mais |
 | Finanças     | 0 — tudo entrou por conversa com o assistente |
+
+O padrão não é abandono de uma vez. São **ciclos**: semanas de uso firme (em
+novembro até nasceram hábitos novos, "Zero delivery" e "Tomar whey"), depois
+semanas de silêncio, depois uma volta. Em 15/12 fazia 26 dias sem uso regular
+(o último registro, isolado, foi em 08/12).
+O app vai ser aberto muitas vezes por alguém que está voltando.
 
 Um único registro espontâneo no período veio pelo atalho do Siri no iPhone
 ("Registrado pelo iPhone"), não pela interface.
@@ -36,7 +42,10 @@ amanhã.** Não é adicionar função. É tirar.
    ela não pode julgar, não pode ficar vermelha, e precisa mostrar que a semana
    ainda é alcançável. A tela do dia perfeito é a fácil.
 4. **Nada zera.** Nenhum número volta a zero de forma punitiva.
-5. **Celular registra, PC revisa.** Ver seção 7.
+5. **Voltar é fácil.** Depois de dias ou semanas fora, o app recebe de volta sem
+   cobrar: nada de pilha de pendências atrasadas, nada de "você perdeu 26 dias".
+   Semana nova, conta nova; a melhor marca de cada hábito continua à vista.
+6. **Celular registra, PC revisa.** Ver seção 7.
 
 ## 3. As cinco telas
 
@@ -61,14 +70,17 @@ O que o dono faz todo dia. É a tela que abre.
 - Saldo acumulado, entradas e saídas do mês.
 - Lista de lançamentos, filtro entrada/saída, edição inline.
 - Saídas por categoria.
-- **Importador de extrato do Nubank** (ver seção 8, ainda não construído).
+- **Importador de extrato do Nubank** (o servidor já está pronto, ver seção 11).
 
 ### Metas
 Três blocos, nesta ordem:
 - **Metas de 2027** — as grandes, poucas, definidas no começo do ano, visíveis o
   ano todo.
 - **Objetivos** — os que surgem durante o ano, menores, com prazo curto.
-- **Troféus** — concluídos, com data. As 16 metas fechadas de 2026 entram aqui.
+- **Troféus** — concluídos no ano, com data.
+- **Antes de 2027** — vitrine à parte, discreta, com as 19 metas concluídas antes
+  de o app guardar datas (Terminar faculdade, Fazer mestrado, Correr 5 km…).
+  Elas não têm ano, então não entram na contagem de troféus de 2027.
 
 Também abriga as notas e as fotos de evolução.
 
@@ -90,9 +102,17 @@ O resto da estrutura já existe.
 - Objetivo: criado a qualquer momento, com prazo.
 - Concluir qualquer um dos dois gera troféu, com a data da conclusão.
 
-Metas abertas hoje, para desenhar com conteúdo real: Ter um shape slim ·
-Correr 10 km · Ler 6 livros · Ir na Arena do Grêmio · Viagem Uruguai ·
-Conhecer Ametista do Sul · Ver vazamento da janela · Treinar 3x na semana.
+Conteúdo real em 15/12/2026, para desenhar:
+
+- **Abertas (4):** Ter um shape slim · Correr 10 Kms · Ler 6 livros · Ir na Arena
+  do Grêmio. Nenhuma meta de 2027 foi criada ainda: o bloco "Metas de 2027" nasce
+  **vazio** e precisa de um estado vazio que convide a criar as primeiras.
+- **Antes de 2027 (19):** Ir na UFSM aos domingos · Correr 5kms · Trocar celular ·
+  Terminar faculdade · Viagem Internacional · Viagem para Gramado · Treinar 3x na
+  semana · Comprar aspirador robo · Arrumar meu site · Achar hoobies · Definir
+  emprego e rotina · Organizar rotina de tarefas de casa · Viagem para Torres ·
+  Ver vazamento janela · Comprar um notebook · Ter uma rotina definida · Fazer
+  mestrado · Melhorar sono · Comprar um ar condicionado.
 
 ## 5. Pontuação
 
@@ -121,8 +141,12 @@ Um número no dia. Uma barra na semana. Uma sequência por hábito. Só.
 
 Não use exemplo genérico. Um layout bonito com 3 hábitos quebra com 9.
 
-- **Hábitos (6):** Acordar 07:30 · Tomar Levoide · Tomar 2L Água · Exercícios ·
-  Leitura (22:00) · Dormir 22:30.
+- **Hábitos (9), na ordem do dono:** Acordar 07:30 · Tomar Levoide · Tomar whey ·
+  Exercícios · Tomar 2L Agua · Leitura (22:00) · Max 2h Celular · Zero delivery ·
+  Dormir 22:30. A lista de hábitos do Hoje tem de caber com os 9.
+- **Tarefas recorrentes da casa (10):** Passar pano · Varrer apartamento · Tirar
+  lixo · Lavar panos e tanque · Limpar banheiro · Compras da semana · Limpar
+  cozinha · Barba · Foto da semana · Limpar armários e geladeira (mensal).
 - **Categorias financeiras (8):** Casa · Cartão · Alimentação · Transporte ·
   Saúde · Lazer · Outros · Salários.
 - **Lançamentos reais de dezembro:** Residencial Morada do Leste R$ 396,47 ·
@@ -176,11 +200,19 @@ Tudo isto funciona hoje e precisa continuar funcionando:
 
 ## 10. Divisão do trabalho
 
-- **Design entrega:** telas em HTML e CSS estáticos, com os estados — dia cheio,
-  dia vazio, dia furado, semana em andamento, lista longa, lista vazia — nos dois
-  layouts.
-- **Integração entrega:** ligação com a API existente, regras de pontuação no
-  servidor, campo novo de meta/objetivo, e o importador de extrato.
+- **Design entrega:** telas em HTML e CSS estáticos, nos dois layouts, com estes
+  estados:
+  - dia cheio · dia vazio · dia furado · semana em andamento;
+  - **voltando depois de semanas fora** (`days_away` alto; em 15/12 eram 7 dias desde a última marcação
+    e 26 desde o último uso regular).
+    É o estado mais provável na primeira abertura. Sequências em 0 com a melhor
+    marca ao lado, semana zerada, nenhuma pendência antiga empilhada, um convite
+    curto para marcar a primeira coisa do dia;
+  - lista longa (9 hábitos, 70 lançamentos no mês) · lista vazia (Metas de 2027
+    no primeiro dia);
+  - prévia do extrato do Nubank: linhas desmarcadas e o motivo de cada uma.
+- **Integração entrega:** já feito no servidor (seção 11). Falta ligar as telas
+  do design ao JS e incluir os seletores de peso e de tipo de meta no editor.
 - O design não toca em PHP, no JS de integração nem nas rotas.
 
 ## 11. O que o servidor já entrega
@@ -195,9 +227,13 @@ Pronto e testado. O design desenha em cima destes dados; não precisa inventar c
   "earned":  120, "possible": 410, "target": 290,
   "today":   { "day": "2026-12-15", "earned": 30, "possible": 60 },
   "days":    [ { "day": "2026-12-14", "earned": 50, "possible": 60 }, "… 7 dias, segunda a domingo" ],
-  "habits":  [ { "id": "…", "title": "Tomar 2L Agua", "weight": "leve", "streak": 9, "best": 21 } ]
+  "habits":  [ { "id": "…", "title": "Tomar 2L Agua", "weight": "leve", "streak": 9, "best": 21 } ],
+  "last_mark": "2026-12-08", "days_away": 7
 }
 ```
+
+- `last_mark` é o último dia em que algo foi marcado; `days_away`, quantos dias
+  se passaram desde então (`null` se nunca). É o que liga o estado de retorno.
 
 - `target` é a meta da semana: ~70% do `possible`, arredondado de 5 em 5.
 - `streak` é a sequência atual; `best` é a melhor marca de sempre e nunca diminui.
@@ -211,14 +247,15 @@ Pronto e testado. O design desenha em cima destes dados; não precisa inventar c
 
 ```json
 { "year": "2027", "goals": [ "metas do ano" ], "objectives": [ "objetivos abertos, por prazo" ],
-  "trophies": [ "concluídos no ano, mais recente primeiro" ] }
+  "trophies": [ "concluídos no ano, mais recente primeiro" ],
+  "hall": [ "concluídos antes de existir data: a vitrine Antes de 2027" ] }
 ```
 
 - `details.scope` = `ano` | `objetivo`. Meta do ano vence sozinha em 31/12 do seu ano;
   objetivo tem prazo próprio (`day`). Nova meta nasce `objetivo`. O editor precisa
   ganhar esse seletor.
 - Troféu = meta concluída. A data está em `details.completed_at`.
-  Metas concluídas antes desta versão aparecem como troféu sem data.
+  Metas concluídas antes desta versão não têm data e vêm em `hall`, em qualquer ano.
 
 ### Importador do Nubank — tela de Finanças
 
@@ -233,3 +270,25 @@ Pronto e testado. O design desenha em cima destes dados; não precisa inventar c
 
 Estados que o design precisa prever: arquivo que não é do Nubank (erro), tudo já
 importado (nada a fazer), prévia longa (um mês tem 50 a 90 linhas).
+
+## 12. Antes de ligar a pontuação (decisão do dono, não do design)
+
+A semana de hoje teria uns **820 pontos possíveis**: 630 dos 9 hábitos, 130 das
+tarefas semanais e 60 do plano de treino. Parte disso é compromisso que não existe
+mais, e conta como possível sem nunca poder ser ganho: a meta de 70% nasceria
+inalcançável. Revisar antes de ligar. Nada aqui foi arquivado; arquivar é
+reversível em Ajustes.
+
+| Item | Repete | Última marcação | Por que revisar |
+|---|---|---|---|
+| Treino de casa — peito e abdômen | ter, qui, sáb | 10/10 | O próprio plano diz "fase de casa até o fim de outubro" |
+| Corrida (plano Time Híbrido) | seg | 05/10 | Plano de outubro |
+| Bicicleta | qua | nunca | Nunca marcada |
+| Futebol (treino) | sex | 09/10 | Duplicado: também existe como tarefa |
+| Futebol (tarefa) | sex | 30/10 | Duplicado: também existe como treino |
+| Lançar finanças | dia 1 | 01/11 | O importador do Nubank pode substituir |
+| Reunião Softa | seg | 16/11 | Trabalho: deve render ponto pessoal? |
+| Barba · Limpar banheiro · Compras da semana · Limpar cozinha | semanal | fim de out. | Sem marcação há 6 semanas |
+
+Pesos sugeridos para começar: Exercícios **pesado**; Tomar 2L Agua e Tomar
+Levoide **leve**; o resto normal.

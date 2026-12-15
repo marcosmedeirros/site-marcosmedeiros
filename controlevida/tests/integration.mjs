@@ -385,6 +385,14 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal(goal.details.completed_at,undefined,'undoing takes the trophy back');
     assert.equal((await request(`${base}/api.php?action=goals&year=dois`)).status,400);
     await archiveAll([goal,objective]);
+    // Goals finished before dates were kept have no year: they would otherwise show up in every one.
+    const code=`require 'server/score.php';
+      $g=fn($id,$status,$day,$d)=>['id'=>$id,'title'=>$id,'status'=>$status,'day'=>$day,'details'=>$d];
+      echo json_encode(cv_goals_split([$g('old','done','',[]),$g('won27','done','',['completed_at'=>'2027-03-04']),$g('won26','done','',['completed_at'=>'2026-05-01']),
+        $g('year27','open','2027-12-31',['scope'=>'ano']),$g('year26','open','2026-12-31',['scope'=>'ano']),$g('obj','open','2027-06-01',[])],'2027'));`;
+    const split=spawnSync(php,['-r',code],{encoding:'utf8'});assert.equal(split.status,0,split.stderr);
+    const ids=JSON.parse(split.stdout);const of=k=>ids[k].map(r=>r.id);
+    assert.deepEqual([of('hall'),of('trophies'),of('goals'),of('objectives')],[['old'],['won27'],['year27'],['obj']],'undated trophies go to the hall, not to 2027');
   });
   await t.test('points come from what is ticked, the target is weekly and a streak keeps its best',async()=>{
     const week='score&day=2026-11-11';
@@ -406,6 +414,8 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     task=(await(await api('mark',{id:task.id,revision:task.revision,day:'2026-11-14',done:true})).json()).data;
     s=await get(week);assert.equal(s.earned-before.earned,60+20+10,'a dated task scores on its own day, whenever it was finished');
     assert.equal(s.days[3].earned-before.days[3].earned,10);
+    s=await get('score&day=2026-11-20');
+    assert.deepEqual([s.last_mark,s.days_away],['2026-11-14',6],'the app knows how long you were away');
     habit=(await(await api('save',{id:habit.id,revision:habit.revision,kind:'habit',title:'Treinar',day:'2026-11-09',details:{recurrence:'daily',weekdays:[]}})).json()).data;
     assert.equal(habit.details.weight,'pesado','a form that does not show the weight keeps it');
     assert.equal((await api('save',{kind:'habit',title:'X',day:'',details:{weight:'enorme'}})).status,400);

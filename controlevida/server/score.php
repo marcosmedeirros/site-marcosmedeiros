@@ -71,7 +71,11 @@ function cv_score(string $user, ?string $day = null): array {
         $habits[] = ['id' => $r['id'], 'title' => $r['title'], 'weight' => $r['details']['weight'] ?? 'normal'] + cv_streak($r, $day);
     }
     $today = $days[array_search($day, $week, true)];
+    $last = cv_last_mark($items, $day);
     return [
+        // How long since anything was ticked: the screen greets a return, it does not bill it.
+        'last_mark' => $last,
+        'days_away' => $last === null ? null : (int)round((strtotime($day) - strtotime($last)) / 86400),
         'week' => ['from' => $week[0], 'to' => $week[6]],
         'possible' => $possible,
         'earned' => $earned,
@@ -83,16 +87,33 @@ function cv_score(string $user, ?string $day = null): array {
     ];
 }
 
+// The latest day anything was ticked, up to $day; null if never.
+function cv_last_mark(array $records, string $day): ?string {
+    $last = null;
+    foreach ($records as $r) {
+        $dates = $r['details']['completed_dates'] ?? [];
+        if (!empty($r['details']['completed_at'])) $dates[] = $r['details']['completed_at'];
+        foreach ($dates as $d) if ($d <= $day && ($last === null || $d > $last)) $last = $d;
+    }
+    return $last;
+}
+
 // Metas e objetivos de um ano, e os troféus: o que foi concluído, com data.
 function cv_goals(string $user, string $year): array {
     if (!preg_match('/^\d{4}$/', $year)) cv_fail('Ano inválido.');
-    $out = ['year' => $year, 'goals' => [], 'objectives' => [], 'trophies' => []];
-    foreach (cv_list($user, ['kind' => 'goal']) as $r) {
+    return cv_goals_split(cv_list($user, ['kind' => 'goal']), $year);
+}
+
+// Pure, so the rules can be checked without a database.
+function cv_goals_split(array $records, string $year): array {
+    $out = ['year' => $year, 'goals' => [], 'objectives' => [], 'trophies' => [], 'hall' => []];
+    foreach ($records as $r) {
         $scope = $r['details']['scope'] ?? 'objetivo';
         $doneOn = $r['details']['completed_at'] ?? '';
         if ($r['status'] === 'done') {
-            // Legacy goals finished before dates were kept still show, undated.
-            if ($doneOn === '' || substr($doneOn, 0, 4) === $year) $out['trophies'][] = $r;
+            // Goals finished before dates were kept belong to no year: they go to the hall.
+            if ($doneOn === '') $out['hall'][] = $r;
+            elseif (substr($doneOn, 0, 4) === $year) $out['trophies'][] = $r;
             continue;
         }
         if ($scope === 'ano') { if (substr($r['day'], 0, 4) === $year) $out['goals'][] = $r; }
