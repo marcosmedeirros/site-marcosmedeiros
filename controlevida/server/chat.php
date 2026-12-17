@@ -132,12 +132,14 @@ function cv_chat_send(string $user, string $text): array {
             messages: $messages,
             system: $system,
             tools: cv_chat_tools(),
-            thinking: ['type' => 'adaptive'],
+            // Se as ferramentas ou o texto mudarem no meio do dia (uma versão nova do app), o raciocínio
+            // guardado das respostas anteriores é descartado em vez de a API recusar a conversa inteira.
+            thinking: ['type' => 'adaptive', 'blockBinding' => ['prefixMismatchBehavior' => 'drop_block']],
             outputConfig: ['effort' => 'medium'],
             // Caches tools + rules + the day's context; each turn only pays for what is new.
             cacheControl: ['type' => 'ephemeral'],
             // A safety refusal is retried on another model instead of leaving the person without an answer.
-            betas: ['server-side-fallback-2026-07-01'],
+            betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
             fallbacks: 'default',
         );
         $u = $res->usage;
