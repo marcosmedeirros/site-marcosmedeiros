@@ -88,6 +88,7 @@ const moved = (r,day) => { const m=r.details.moves||{}; return Object.values(m).
 const due = (r,day=S.day) => {
   const mv=moved(r,day); if(mv!==null) return mv;
   if(r.day && r.day>day) return false;
+  if(r.details.until && day>r.details.until) return false;
   const d=r.details;
   if(d.recurrence==='daily') return true;
   if(d.recurrence==='weekly') return (d.weekdays||[]).includes(weekday(day));
@@ -184,12 +185,13 @@ function weekState(day) {
 const routineKey='cv-rotina';
 const clock = r => r.details.time || r.title.match(/\b([01]?\d|2[0-3]):[0-5]\d\b/)?.[0].padStart(5,'0') || '';
 function isMorning(r) {
+  if(r.details.part) return r.details.part==='manha';
   try { const own=JSON.parse(localStorage.getItem(routineKey)||'null'); if(Array.isArray(own))return own.includes(r.id); } catch {}
   const t=clock(r); return (t&&t<'10:30') || /levoide|acordar|whey/i.test(r.title);
 }
 function todayGroups(day) {
   const habits=inOrder(records('habit').filter(r=>due(r,day))), morning=habits.filter(isMorning), rest=habits.filter(r=>!morning.includes(r));
-  const night=rest.filter(r=>clock(r)>='18:00'), work=[...records('task'),...records('workout')].filter(r=>repeats(r)?due(r,day):r.day===day).sort((a,b)=>Number(b.details.priority==='alta')-Number(a.details.priority==='alta')||byTime(a,b));
+  const night=rest.filter(r=>r.details.part?r.details.part==='noite':clock(r)>='18:00'), work=[...records('task'),...records('workout')].filter(r=>repeats(r)?due(r,day):r.day===day).sort((a,b)=>Number(b.details.priority==='alta')-Number(a.details.priority==='alta')||byTime(a,b));
   return {morning:morning.sort((a,b)=>(clock(a)||'zz').localeCompare(clock(b)||'zz')),middle:rest.filter(r=>!night.includes(r)),night,work};
 }
 const loose = () => records('task').filter(r=>!repeats(r)&&r.status!=='done'&&(!r.day||r.day<S.today));
@@ -224,11 +226,14 @@ function todayView() {
   const center=`${back}${core(day)}${weekStrip(day)}<div class="week-state">${weekState(day)}</div>`;
   const week=`<button type="button" class="line-link" data-view="habits">${icon('layout-grid')}<span>Hábitos da semana inteira</span>${icon('chevron-right')}</button>`;
   return wide.matches
-    ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.habits}${week}</div><div class="cockpit-core">${center}${focusGoal()}</div><div class="cockpit-right">${lists.work}${tray}${next}</div></div>`
-    : `${head(title,shortDate(day),add)}${center}${talk()}${lists.habits}${lists.work}${tray}${next}${week}`;
+    ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}${next}</div><div class="cockpit-core">${center}${focusGoal()}</div><div class="cockpit-right">${lists.habits}${week}</div></div>`
+    : `${head(title,shortDate(day),add)}${center}${talk()}${lists.work}${tray}${lists.habits}${next}${week}`;
 }
+// A partir de novembro, as metas do ano já são as do ano que vem.
+const goalYear = () => { const y=Number(S.today.slice(0,4)); return S.today.slice(5)>='11-01'?y+1:y; };
+const pastGoal = g => g.scope==='ano' && Number(g.day.slice(0,4))<goalYear();
 function focusGoal() {
-  const g=S.game?.goals?.find(x=>x.milestones.length&&x.current!==null); if(!g)return '';
+  const g=S.game?.goals?.find(x=>x.milestones.length&&x.current!==null&&!pastGoal(x)); if(!g)return '';
   const m=g.milestones[g.current];
   return `<button type="button" class="focus-goal" data-go="you:metas"><span><small>${esc(g.title)}</small><b>${esc(m.title)}</b></span>${m.day?pill(deadline(m.day),'volt'):''}${bar(g.milestones_done/g.milestones.length,'volt')}</button>`;
 }
@@ -333,8 +338,10 @@ function goalCard(g) {
   return `<article class="card goal"><header><button type="button" class="row-main" data-edit="${g.id}"><strong>${esc(g.title)}</strong><small>${g.scope==='ano'?`Meta de ${g.day.slice(0,4)}`:g.day?`Até ${dayLabel(g.day)}`:'Sem prazo'}</small></button>${tick(r,S.today)}</header>${m.length?`<ol class="stones">${m.map((x,i)=>`<li class="${x.done?'lit':i===g.current?'now':''}"><button type="button" data-stone="${i}" data-goal="${g.id}" aria-pressed="${x.done}" aria-label="${x.done?'Reabrir':'Concluir'} marco ${esc(x.title)}"><i></i></button><span>${esc(x.title)}${x.day&&!x.done?`<small>${deadline(x.day)}</small>`:''}</span></li>`).join('')}</ol>`:''}<footer>${p?pill(p[0],p[1],p[2]):''}${g.days_left!==null&&g.days_left>=0?pill(plural(g.days_left,'dia','dias')):''}${g.linked.length?`<small>${icon('link-2')}${esc(g.linked.map(h=>h.title).join(', '))}</small>`:`<button type="button" class="text-button" data-edit="${g.id}">Ligar a hábitos</button>`}</footer></article>`;
 }
 function metasTab() {
-  const year=S.game.goals.filter(g=>g.scope==='ano'), goals=S.game.goals.filter(g=>g.scope!=='ano'), {trophies=[],hall=[]}=S.goals||{};
-  return `<section class="group"><header class="group-head"><h2>Metas do ano</h2>${iconButton('plus','Nova meta do ano','data-new="goal" data-scope="ano"')}</header><div class="grid">${year.map(goalCard).join('')||empty('Uma meta grande por vez já muda o ano.','goal','data-scope="ano"')}</div></section><section class="group"><header class="group-head"><h2>Objetivos</h2>${iconButton('plus','Novo objetivo','data-new="goal"')}</header><div class="grid">${goals.map(goalCard).join('')||empty('Objetivos cabem em um trimestre.','goal')}</div></section>${trophies.length?`<section class="group"><header class="group-head"><h2>Troféus de ${S.today.slice(0,4)}</h2><span>${trophies.length}</span></header>${trophies.map(r=>`<div class="trophy">${icon('trophy')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${dayLabel(r.details.completed_at)}</small></button></div>`).join('')}</section>`:''}${hall.length?`<details class="hall"><summary>Antes de 2027, ${plural(hall.length,'conquista','conquistas')}</summary>${hall.map(r=>`<div class="trophy old">${icon('medal')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong></button></div>`).join('')}</details>`:''}`;
+  const gy=goalYear(), past=S.game.goals.filter(pastGoal), year=S.game.goals.filter(g=>g.scope==='ano'&&!pastGoal(g)), goals=S.game.goals.filter(g=>g.scope!=='ano'), {trophies=[],hall=[]}=S.goals||{};
+  const years=[...new Set(past.map(g=>g.day.slice(0,4)))];
+  const left=past.length?`<section class="group"><header class="group-head"><h2>${years.length===1?`${years[0]}, o que ficou`:'Anos anteriores'}</h2><span>${past.length}</span></header><p class="lead">Não deu desta vez, e tudo bem. Leve para ${gy} o que ainda importa.</p><div class="grid">${past.map(g=>`<article class="card goal old"><header><button type="button" class="row-main" data-edit="${g.id}"><strong>${esc(g.title)}</strong><small>Meta de ${g.day.slice(0,4)}</small></button></header><footer><button type="button" class="chip" data-carry="${g.id}">${icon('arrow-right')}Levar para ${gy}</button></footer></article>`).join('')}</div></section>`:'';
+  return `<section class="group"><header class="group-head"><h2>Metas de ${gy}</h2>${iconButton('plus','Nova meta do ano','data-new="goal" data-scope="ano"')}</header><div class="grid">${year.map(goalCard).join('')||empty('Uma meta grande por vez já muda o ano.','goal','data-scope="ano"')}</div></section><section class="group"><header class="group-head"><h2>Objetivos</h2>${iconButton('plus','Novo objetivo','data-new="goal"')}</header><div class="grid">${goals.map(goalCard).join('')||empty('Objetivos cabem em um trimestre.','goal')}</div></section>${left}${trophies.length?`<section class="group"><header class="group-head"><h2>Troféus de ${S.today.slice(0,4)}</h2><span>${trophies.length}</span></header>${trophies.map(r=>`<div class="trophy">${icon('trophy')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${dayLabel(r.details.completed_at)}</small></button></div>`).join('')}</section>`:''}${hall.length?`<details class="hall"><summary>Antes de 2027, ${plural(hall.length,'conquista','conquistas')}</summary>${hall.map(r=>`<div class="trophy old">${icon('medal')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong></button></div>`).join('')}</details>`:''}`;
 }
 function lojaTab() {
   const w=S.wallet, list=side('reward').sort((a,b)=>a.details.price-b.details.price), waiting=w.season_start>S.today;
@@ -593,7 +600,7 @@ async function moveDay(id,from,to) {
     if(origin)await send({undo:true});
     if(to!==start)await send(to?{to}:{});
     status(''); render(); syncScore();
-    toast(to===start?'Voltou ao dia de sempre.':to?`Foi para ${dayNames[weekday(to)-1].toLowerCase()}, só desta vez.`:'Folga marcada. Esse dia saiu da conta.',to===start?null:()=>unmove(id,start));
+    toast(to===start?'Voltou ao dia de sempre.':to?`Foi para ${dayNames[weekday(to)-1].toLowerCase()}, só desta vez.`:r.kind==='task'?'Tirado deste dia. Os outros seguem.':'Folga marcada. Esse dia saiu da conta.',to===start?null:()=>unmove(id,start));
   } catch(e) { status(''); toast(e.message); await refresh(true).catch(()=>{}); }
 }
 async function unmove(id,from) { const r=find(id); swap(await api('reschedule',{id,revision:r.revision,from,undo:true})); render(); syncScore(); }
@@ -631,7 +638,7 @@ const choice = (name,label,options,value) => `<fieldset class="choice"><legend>$
 const stoneRow = (m={}) => `<div class="stone-row"><input type="hidden" name="ms_done" value="${m.done?1:''}"><input name="ms_title" maxlength="120" placeholder="Marco" aria-label="Marco" value="${esc(m.title||'')}"><input name="ms_day" type="date" aria-label="Prazo do marco" value="${esc(m.day||'')}">${iconButton('x','Tirar marco','data-stone-remove')}</div>`;
 function openEditor(kind,id,defaults={}) {
   const r=id?find(id):null, d=r?.details||{};
-  S.editing={kind,id,revision:r?.revision};
+  S.editing={kind,id,revision:r?.revision,on:defaults.on};
   $('#editor-title').textContent=`${r?'Editar':feminine.includes(kind)?'Nova':'Novo'} ${kinds[kind][0].toLowerCase()}`;
   const labels={meal:'O que você comeu?',transaction:'Descrição',memory:'O que ele deve lembrar',reward:'O que você quer ganhar'}, value=r?.day??defaults.day, focus=r?'':'autofocus';
   let f=input('title',labels[kind]||'Título','text',r?.title||'',`maxlength="200" ${focus} ${kind==='transaction'?'placeholder="Opcional: sem descrição, usamos a categoria"':'required'}`);
@@ -646,6 +653,7 @@ function openEditor(kind,id,defaults={}) {
     f+=`${choice('recurrence','Repete',{once:'Uma vez',daily:'Todo dia',weekly:'Semana',monthly:'Mês'},rec)}<fieldset class="weekdays" data-when="weekly" ${rec==='weekly'?'':'hidden'}><legend>Dias da semana</legend><div>${days.map((name,i)=>`<label><input type="checkbox" name="weekdays" value="${i+1}" ${(d.weekdays||[]).includes(i+1)?'checked':''}><span>${name}</span></label>`).join('')}</div></fieldset><div data-when="monthly" ${rec==='monthly'?'':'hidden'}>${input('month_day','Dia do mês','number',d.month_day||1,'min="1" max="31"')}</div><div class="form-grid">${input('day',rec==='once'?'Dia':'A partir de','date',start)}${input('time','Horário','time',d.time||'')}</div>`;
     if(kind==='workout')f+=`<div class="form-grid">${select('activity','Atividade',activities,d.activity||'forca')}${input('duration_min','Minutos','number',d.duration_min||'','min="0" max="1440"')}</div>`;
     f+=choice('weight','Quanto pesa',{leve:'Leve, 5',normal:'Normal, 10',pesado:'Pesado, 20'},d.weight||'normal');
+    if(kind==='habit')f+=choice('part','Parte do dia',{'':'Auto',manha:'Manhã',dia:'Dia',noite:'Noite'},d.part||'');
     f+=kind==='task'?`<div class="form-grid">${select('area','Área',areas,d.area||defaults.area||'pessoal')}${select('priority','Prioridade',{normal:'Normal',alta:'Alta',baixa:'Baixa'},d.priority||'normal')}</div>`:select('area','Área da vida',Object.fromEntries(Object.entries(lifeAreas).map(([k,v])=>[k,v[0]])),d.area||(kind==='workout'?'corpo':'pessoal'));
   }
   if(kind==='event')f+=`${input('day','Data','date',value||S.day,'required')}<div class="form-grid">${input('time','Começa','time',d.time||'')}${input('end_time','Termina','time',d.end_time||'')}</div>${input('location','Local','text',d.location||'','maxlength="200"')}`;
@@ -653,7 +661,7 @@ function openEditor(kind,id,defaults={}) {
   if(kind==='note')f+=input('day','Data','date',value??S.today);
   f+=`<label>${kind==='note'?'Anotação':'Observações'}<textarea name="notes" rows="${kind==='note'?8:3}" maxlength="12000" ${kind==='note'?'placeholder="Comece a linha com [ ] para virar item de lista"':''}>${esc(d.notes||(defaults.list?'[ ] ':''))}</textarea></label>`;
   if(kind==='meal')f+=`<label>Como foi<textarea name="reflection" rows="2" maxlength="8000">${esc(d.reflection||'')}</textarea></label>`;
-  if(r)f+=`<button type="button" class="text-button danger" data-archive="${r.id}">${icon('archive')}Arquivar</button>`;
+  if(r)f+=repeats(r)&&defaults.on?`<button type="button" class="text-button danger" data-archive="${r.id}" data-on="${defaults.on}">${icon('trash-2')}Apagar</button>`:`<button type="button" class="text-button danger" data-archive="${r.id}">${icon('archive')}Arquivar</button>`;
   $('#editor-fields').innerHTML=f; $('#form-error').textContent=''; closeSheet(); if(!$('#editor').open)$('#editor').showModal(); $('#editor').scrollTop=0; icons();
 }
 function cents(value) {
@@ -684,6 +692,23 @@ async function saveEditor(event) {
 }
 // Guarda um registro já existente com alguns detalhes trocados.
 async function patch(r,change) { const saved=await api('save',{id:r.id,revision:r.revision,kind:r.kind,title:r.title,day:r.day,details:{...r.details,...change}}); swap(saved); return saved; }
+// Apagar algo que se repete: só aquele dia, dali em diante, ou tudo.
+function deleteSheet(id,day) {
+  const r=find(id); if(!r)return; $('#editor').close();
+  const one=day===S.today?'Só hoje':`Só em ${dayNames[weekday(day)-1].toLowerCase()}, ${dayLabel(day)}`;
+  sheet(`Apagar ${r.title}?`,`<p class="muted">Isto se repete. O que sai?</p><button type="button" data-skip-one="${id}" data-on="${day}">${icon('calendar-x')}${esc(one)}<em>os outros seguem</em></button><button type="button" data-end-from="${id}" data-on="${day}">${icon('calendar-off')}Deste dia em diante<em>o que passou fica</em></button><button type="button" class="danger" data-archive="${id}">${icon('trash-2')}Todos os dias<em>pode restaurar</em></button>`);
+}
+async function endFrom(id,day) {
+  const r=find(id); if(!r)return; closeSheet();
+  if(r.day&&day<=r.day)return archive(id);
+  const before=r.details.until||'';
+  try { await patch(r,{until:shift(day,-1)}); S.gameStale=true; render(); syncScore(); toast('Parou aqui. O que passou ficou.',async()=>{await patch(find(id),{until:before});S.gameStale=true;render();syncScore();}); }
+  catch(e) { toast(e.message); }
+}
+async function carryGoal(id) {
+  const r=find(id); if(!r)return; const old=r.day, put=async(rec,day)=>{swap(await api('save',{id:rec.id,revision:rec.revision,kind:rec.kind,title:rec.title,day,details:rec.details}));S.gameStale=true;render();};
+  try { await put(r,`${goalYear()}-12-31`); toast(`Agora é meta de ${goalYear()}.`,()=>put(find(id),old)); } catch(e) { toast(e.message); }
+}
 async function archive(id) {
   const r=find(id), list=sideKinds.includes(r.kind)?'side':'records', gone=await api('archive',{id,revision:r.revision,archived:true});
   S[list]=S[list].filter(x=>x.id!==id); S.gameStale=true; $('#editor').close(); closeSheet(); render(); syncScore();
@@ -735,7 +760,10 @@ const actions = {
   talk:goTalk,
   quick:b=>quickSheet(b.dataset.quick),
   new:b=>openEditor(b.dataset.new,null,{meal:b.dataset.meal,area:b.dataset.area,day:b.dataset.day,scope:b.dataset.scope,list:b.dataset.list}),
-  edit:b=>{const r=find(b.dataset.edit);if(r)openEditor(r.kind,r.id);},
+  edit:b=>{const r=find(b.dataset.edit);if(r)openEditor(r.kind,r.id,{on:b.closest('[data-day]')?.dataset.day||b.closest('[data-drop]')?.dataset.drop||''});},
+  skipOne:b=>{$('#editor').close();return moveDay(b.dataset.skipOne,b.dataset.on,'');},
+  endFrom:b=>endFrom(b.dataset.endFrom,b.dataset.on),
+  carry:b=>{b.disabled=true;return carryGoal(b.dataset.carry);},
   check:b=>mark(b.dataset.check,b.dataset.day||S.day,b),
   routine:b=>{b.disabled=true;return runRoutine(b.dataset.routine);},
   routineEdit:routineSheet,
@@ -763,7 +791,7 @@ const actions = {
   challenge:challengeSheet, snapshot:snapshotSheet, statement:statementSheet,
   redeem:b=>redeemSheet(b.dataset.redeem), redeemYes:redeem,
   suggest:async b=>{S.side.push(await api('save',{kind:'reward',title:b.dataset.suggest,day:'',details:{price:Number(b.dataset.price)}}));render();},
-  archive:b=>archive(b.dataset.archive),
+  archive:b=>b.dataset.on?deleteSheet(b.dataset.archive,b.dataset.on):archive(b.dataset.archive),
   say:b=>sendChat(b.dataset.say), chatRetry:()=>sendChat(S.lastSaid||''),
   copyText:async b=>{await navigator.clipboard.writeText(b.dataset.copyText);toast('Copiado.');},
   copyScript:async()=>{const r=await fetch(linkUrl('widget','&script=1'));if(!r.ok)throw new Error('Não foi possível buscar o script.');await navigator.clipboard.writeText(await r.text());toast('Script copiado. Cole no Scriptable.');},
@@ -809,7 +837,7 @@ document.addEventListener('input',event=>{
 const forms = {
   'record-form':(form,fd,event)=>saveEditor(event),
   'chat-form':(form,fd)=>sendChat(String(fd.get('text')||'')),
-  'routine-form':(form,fd)=>{localStorage.setItem(routineKey,JSON.stringify(fd.getAll('id')));closeSheet();render();},
+  'routine-form':async(form,fd)=>{const ids=fd.getAll('id');localStorage.setItem(routineKey,JSON.stringify(ids));for(const r of records('habit')){const on=ids.includes(r.id),p=r.details.part||'';if(on&&p&&p!=='manha')await patch(r,{part:'manha'});else if(!on&&p==='manha')await patch(r,{part:''});}closeSheet();render();},
   'challenge-form':async(form,fd)=>{await api('challenge',{title:fd.get('title'),start:fd.get('start'),days:Number(fd.get('days')),habit_ids:fd.getAll('id')});closeSheet();await loadGame();toast('Desafio no ar.');},
   'snapshot-form':async(form,fd)=>{
     const types=fd.getAll('type'), amounts=fd.getAll('amount'), accounts=fd.getAll('name').map((name,i)=>({name:name.trim(),type:types[i],amount_cents:cents(amounts[i]||'0')})).filter(a=>a.name);

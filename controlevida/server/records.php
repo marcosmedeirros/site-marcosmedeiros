@@ -68,6 +68,9 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
         // Dias trocados de um compromisso que se repete: só cv_reschedule muda.
         if (!empty($old['moves'])) $out['moves'] = $old['moves'];
+        // Último dia de algo que se repete: dali em diante para, e o que passou fica.
+        $until = cv_day(array_key_exists('until', $d) ? $d['until'] : ($old['until'] ?? ''), true);
+        if ($until !== '') $out['until'] = $until;
     }
     // Meta do ano vive o ano todo; objetivo nasce a qualquer hora, com prazo.
     if ($kind === 'goal') {
@@ -82,6 +85,8 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
     }
     // Área da vida de um hábito ou treino, para o painel das áreas.
+    // Parte do dia em que o hábito aparece; vazio deixa o horário decidir.
+    if ($kind === 'habit') $out['part'] = cv_enum($d['part'] ?? ($old['part'] ?? ''), ['', 'manha', 'dia', 'noite']);
     if ($kind === 'habit' || $kind === 'workout') $out['area'] = cv_enum($d['area'] ?? ($old['area'] ?? ($kind === 'workout' ? 'corpo' : 'pessoal')), CV_LIFE_AREAS);
     if ($kind === 'task') $out += ['area' => cv_enum($d['area'] ?? 'pessoal',['pessoal','casa','trabalho']), 'priority' => cv_enum($d['priority'] ?? 'normal',['baixa','normal','alta'])];
     if (in_array($kind,['event','meal','workout','habit','task'],true)) {
@@ -140,6 +145,7 @@ function cv_due(array $r, string $day): bool {
     if ($moves && in_array($day, $moves, true)) return true;
     if (isset($moves[$day])) return false;
     if ($r['day'] !== '' && $r['day'] > $day) return false;
+    if (($d['until'] ?? '') !== '' && $day > $d['until']) return false;
     return match ($d['recurrence'] ?? 'once') {
         'daily' => true,
         'weekly' => in_array((int)date('N', strtotime($day)), $d['weekdays'] ?? [], true),

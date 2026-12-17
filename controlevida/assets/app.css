@@ -372,6 +372,8 @@ form>label+label,form>label+.form-grid,form>.form-grid+label{margin-top:14px}
 .trophy,.memory{display:flex;align-items:center;gap:14px;min-height:58px;padding:6px 8px 6px 18px;border-radius:var(--r);background:var(--surface);margin-bottom:7px}
 .card .trophy{padding:4px 0;background:none;margin:0}
 .trophy>svg{color:var(--gold);filter:drop-shadow(0 0 8px rgba(255,209,102,.55))}
+.goal.old{opacity:.78}
+.goal.old strong{color:var(--muted)}
 .trophy.old>svg{color:var(--faint);filter:none}
 .memory>svg{color:var(--faint)}
 .memory .icon-button{margin-left:auto}

@@ -465,7 +465,25 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.ok(w.details.moves['2026-11-10'],'editing in the form keeps the moves');
     const once=(await(await api('save',{kind:'task',title:'Uma vez',day:'2026-11-10',details:{}})).json()).data;
     assert.equal((await api('reschedule',{id:once.id,revision:once.revision,from:'2026-11-10',to:'2026-11-11'})).status,400,'a one-off task changes date in the form');
-    await archiveAll([w,once]);
+    // Parar dali em diante: o passado fica, o futuro sai da conta.
+    let meet=(await(await api('save',{kind:'task',title:'Reunião',day:'2026-11-02',details:{recurrence:'weekly',weekdays:[3]}})).json()).data;
+    const withMeet=await get(week), earlier=await get('score&day=2026-11-04');
+    meet=(await(await api('save',{id:meet.id,revision:meet.revision,kind:'task',title:'Reunião',day:'2026-11-02',details:{...meet.details,until:'2026-11-10'}})).json()).data;
+    assert.equal(meet.details.until,'2026-11-10');
+    assert.equal(withMeet.possible-(await get(week)).possible,10,'after the last day it no longer counts');
+    assert.equal((await get('score&day=2026-11-04')).possible,earlier.possible,'before it, nothing changes');
+    meet=(await(await api('save',{id:meet.id,revision:meet.revision,kind:'task',title:'Reunião de novo',day:'2026-11-02',details:{recurrence:'weekly',weekdays:[3]}})).json()).data;
+    assert.equal(meet.details.until,'2026-11-10','the form keeps the last day');
+    meet=(await(await api('save',{id:meet.id,revision:meet.revision,kind:'task',title:'Reunião',day:'2026-11-02',details:{...meet.details,until:''}})).json()).data;
+    assert.equal(meet.details.until,undefined,'and an empty one takes it away');
+    assert.equal((await api('save',{kind:'task',title:'X',day:'',details:{recurrence:'daily',until:'ontem'}})).status,400);
+    // Parte do dia do hábito.
+    let h=(await(await api('save',{kind:'habit',title:'Ler',day:'',details:{recurrence:'daily',part:'noite'}})).json()).data;
+    assert.equal(h.details.part,'noite');
+    h=(await(await api('save',{id:h.id,revision:h.revision,kind:'habit',title:'Ler',day:'',details:{recurrence:'daily'}})).json()).data;
+    assert.equal(h.details.part,'noite','a form without the part keeps it');
+    assert.equal((await api('save',{kind:'habit',title:'X',day:'',details:{part:'madrugada'}})).status,400);
+    await archiveAll([w,once,meet,h]);
   });
   await t.test('wallet, rewards, memory, junk days and net worth',async()=>{
     assert.equal((await get('wallet')).season_start,'2027-01-01','the season starts with 2027');
