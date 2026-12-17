@@ -226,7 +226,7 @@ function todayView() {
   const next=events.length?`<section class="group"><header class="group-head"><h2>Próximos</h2></header>${events.map(eventLine).join('')}</section>`:'';
   const title=day===S.today?'Hoje':day===shift(S.today,-1)?'Ontem':dayNames[weekday(day)-1];
   const add=iconButton('plus','Novo registro','data-quick');
-  const center=`${back}${core(day)}${weekStrip(day)}<div class="week-state">${weekState(day)}</div>`;
+  const center=`${back}<div class="hero">${core(day)}<div class="hero-side">${weekStrip(day)}<div class="week-state">${weekState(day)}</div></div></div>`;
   const week=`<button type="button" class="line-link" data-view="habits">${icon('layout-grid')}<span>Hábitos da semana inteira</span>${icon('chevron-right')}</button>`;
   return wide.matches
     ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}</div><div class="cockpit-core">${center}${focusGoal()}${next}</div><div class="cockpit-right">${lists.habits}${week}</div></div>`
