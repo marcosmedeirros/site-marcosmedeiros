@@ -590,11 +590,19 @@ dialog[open]::backdrop{animation:fade var(--mid)}
   .agenda-month .group{padding-top:0}
   .month-day{min-height:88px;align-items:stretch;justify-content:flex-start;padding:9px;text-align:left}
   .month-day .dots{justify-content:flex-start;margin-top:auto}
-  .cockpit{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,6fr);grid-template-areas:"core habits" "core work";grid-template-rows:auto 1fr;column-gap:32px;align-items:start}
-  .cockpit-left{grid-area:habits}
-  .cockpit-right{grid-area:work}
-  .cockpit-core{grid-area:core;position:sticky;top:24px}
+  /* Duas colunas: o anel menor à esquerda com os próximos; tarefas e hábitos empilhados à direita. */
+  .cockpit{display:grid;grid-template-columns:minmax(250px,4fr) minmax(0,7fr);grid-template-areas:"core work" "core habits";grid-template-rows:auto 1fr;column-gap:28px;align-items:start}
+  .cockpit-left{grid-area:work}
+  .cockpit-right{grid-area:habits}
+  .cockpit-core{grid-area:core}
+  .cockpit-core .core{max-width:270px}
   .cockpit-left>.group:first-child{padding-top:0}
+  .cockpit .group{padding-top:12px}
+  .cockpit .group-head{min-height:36px}
+  .cockpit .row-in{min-height:52px;padding-top:3px;padding-bottom:3px}
+  .cockpit .row{margin-bottom:6px}
+  .cockpit .tick{width:42px;height:42px;flex-basis:42px}
+  .cockpit .event-line{min-height:46px;padding:6px 14px;margin-bottom:6px}
   .habit-table-row,.habit-head{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:center}
   .habit-table-row{padding:8px 14px}
   .habit-head{padding:0 14px}
@@ -604,6 +612,8 @@ dialog[open]::backdrop{animation:fade var(--mid)}
   .cockpit{grid-template-columns:minmax(0,1fr) minmax(360px,1.15fr) minmax(0,1fr);grid-template-areas:"habits core work";grid-template-rows:auto;column-gap:36px}
   .cockpit-right>.group:first-child{padding-top:0}
   .core,.strip{width:100%;max-width:430px}
+  .cockpit-core .core{max-width:360px}
+  .cockpit-core{position:sticky;top:24px}
 }
 
 /* PC: cockpit. Trilho à esquerda, conversa fixa à direita. */

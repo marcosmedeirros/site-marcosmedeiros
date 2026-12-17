@@ -229,7 +229,7 @@ function todayView() {
   const center=`${back}${core(day)}${weekStrip(day)}<div class="week-state">${weekState(day)}</div>`;
   const week=`<button type="button" class="line-link" data-view="habits">${icon('layout-grid')}<span>Hábitos da semana inteira</span>${icon('chevron-right')}</button>`;
   return wide.matches
-    ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}${next}</div><div class="cockpit-core">${center}${focusGoal()}</div><div class="cockpit-right">${lists.habits}${week}</div></div>`
+    ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}</div><div class="cockpit-core">${center}${focusGoal()}${next}</div><div class="cockpit-right">${lists.habits}${week}</div></div>`
     : `${head(title,shortDate(day),add)}${center}${talk()}${lists.work}${tray}${lists.habits}${next}${week}`;
 }
 // A partir de novembro, as metas do ano já são as do ano que vem.
