@@ -63,6 +63,8 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if ($out['recurrence'] === 'weekly' && !$out['weekdays']) cv_fail('Escolha ao menos um dia da semana.');
         $out['completed_dates'] = $old['completed_dates'] ?? [];
         if (!empty($old['missed_dates'])) $out['missed_dates'] = $old['missed_dates'];
+        if (!empty($old['missed_why'])) $out['missed_why'] = $old['missed_why'];
+        if (!empty($old['vacation_days'])) $out['vacation_days'] = $old['vacation_days'];
         $out['order'] = cv_int($d['order'] ?? ($old['order'] ?? 0), 0, 9999);
         // Peso na pontuação. Forms that do not show it keep the stored one.
         $out['weight'] = cv_enum($d['weight'] ?? ($old['weight'] ?? 'normal'), array_keys(CV_WEIGHTS));
@@ -84,6 +86,10 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if (!is_array($links) || count($links) > 10) cv_fail('Ligue até 10 hábitos.');
         $out['habit_ids'] = array_values(array_unique(array_map(fn($v) => cv_text($v, 40), $links)));
         if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
+        // Meta com número (6 livros, 10 km): quanto falta e em que ritmo.
+        $out['target'] = cv_int($d['target'] ?? ($old['target'] ?? 0), 0, 1000000);
+        $out['count'] = cv_int($d['count'] ?? ($old['count'] ?? 0), 0, 1000000);
+        $out['unit'] = cv_text($d['unit'] ?? ($old['unit'] ?? ''), 30);
     }
     // Área da vida de um hábito ou treino, para o painel das áreas.
     // Parte do dia em que o hábito aparece; vazio deixa o horário decidir.
@@ -209,6 +215,9 @@ function cv_mark(string $user, array $input, string $source = 'web', bool $archi
             if ($input['missed']) { if (!cv_due($old,$day)) cv_fail('Isto não cai nesse dia.'); $missed[] = $day; sort($missed); }
             $details['completed_dates'] = array_values(array_diff($details['completed_dates'] ?? [],[$day]));
             if ($missed) $details['missed_dates'] = $missed; else unset($details['missed_dates']);
+            $why = $details['missed_why'] ?? []; unset($why[$day]);
+            if ($input['missed'] && ($reason = cv_enum($input['reason'] ?? '', ['', 'cansaco', 'tempo', 'esqueci', 'saude', 'outro'])) !== '') $why[$day] = $reason;
+            if ($why) { ksort($why); $details['missed_why'] = $why; } else unset($details['missed_why']);
         }
         elseif (!is_bool($input['done'] ?? null)) cv_fail('Informe done como verdadeiro ou falso.');
         elseif (($details['recurrence'] ?? 'once') === 'once') {
@@ -221,6 +230,7 @@ function cv_mark(string $user, array $input, string $source = 'web', bool $archi
             if ($input['done']) $dates[] = $day;
             sort($dates); $details['completed_dates'] = $dates;
             if ($missed) $details['missed_dates'] = $missed; else unset($details['missed_dates']);
+            if (isset($details['missed_why'][$day])) { unset($details['missed_why'][$day]); if (!$details['missed_why']) unset($details['missed_why']); }
         }
     }
     cv_db()->beginTransaction();

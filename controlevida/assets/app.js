@@ -226,7 +226,7 @@ function todayView() {
   const next=events.length?`<section class="group"><header class="group-head"><h2>Próximos</h2></header>${events.map(eventLine).join('')}</section>`:'';
   const title=day===S.today?'Hoje':day===shift(S.today,-1)?'Ontem':dayNames[weekday(day)-1];
   const add=iconButton('plus','Novo registro','data-quick');
-  const center=`${back}<div class="hero">${core(day)}<div class="hero-side">${weekStrip(day)}<div class="week-state">${weekState(day)}</div></div></div>`;
+  const center=`${vacationBanner()}${back}<div class="hero">${core(day)}<div class="hero-side">${weekStrip(day)}<div class="week-state">${weekState(day)}</div></div></div>${weekCard()}`;
   const week=`<button type="button" class="line-link" data-view="habits">${icon('layout-grid')}<span>Hábitos da semana inteira</span>${icon('chevron-right')}</button>`;
   return wide.matches
     ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}</div><div class="cockpit-core">${center}${focusGoal()}${next}</div><div class="cockpit-right">${lists.habits}${week}</div></div>`
@@ -307,11 +307,119 @@ function moneyView() {
   const cats={}; f.tx.filter(r=>r.details.direction==='expense').forEach(r=>cats[r.details.category]=(cats[r.details.category]||0)+r.details.amount_cents);
   const top=Object.entries(cats).sort((a,b)=>b[1]-a[1]), max=top[0]?.[1]||1, diff=before&&S.month<=S.today.slice(0,7)?f.expense-before:0;
   const spent=card('',`<p class="label">Saiu em ${esc(monthName(S.month,false))}</p><p class="money-hero">${currency(f.expense)}</p>${diff?`<p class="muted small">${currency(Math.abs(diff))} ${diff<0?'a menos':'a mais'} que em ${esc(monthName(shiftMonth(S.month,-1),false))}</p>`:''}<dl class="pair"><div><dt>Entrou</dt><dd class="positive">${currency(f.income)}</dd></div><div><dt>Saldo acumulado</dt><dd>${currency(f.balance)}</dd></div></dl>`,'','hero-card');
-  const byCat=card('Por categoria',top.length?`<div class="cats">${top.map(([c,v])=>`<button type="button" class="cat ${S.filter===`cat:${c}`?'on':''}" data-filter="${S.filter===`cat:${c}`?'all':`cat:${esc(c)}`}"><span>${esc(c)}</span><b>${currency(v)}</b>${bar(v/max,'volt')}</button>`).join('')}</div>`:empty('Nenhuma saída neste mês.'));
+  const lim=S.settings.budgets||{}; Object.keys(lim).forEach(c=>{if(!(c in cats))top.push([c,0]);});
+  const catLine=([c,v])=>{const l=lim[c],r=l?v/l:0;return `<button type="button" class="cat ${S.filter===`cat:${c}`?'on':''} ${l&&r>1?'over':l&&r>=.8?'near':''}" data-filter="${S.filter===`cat:${c}`?'all':`cat:${esc(c)}`}"><span>${esc(c)}${l?`<small>${r>1?`${currency(v-l)} acima do limite`:`sobram ${currency(l-v)}`}</small>`:''}</span><b>${currency(v)}${l?`<small> de ${currency(l)}</small>`:''}</b>${bar(l?r:v/max,l?(r>1?'red':r>=.8?'orange':'green'):'volt')}</button>`;};
+  const alert=S.month===S.today.slice(0,7)?Object.entries(lim).filter(([c,l])=>(cats[c]||0)>=l*.8):[];
+  const byCat=card('Por categoria',`${alert.length?`<p class="budget-alert">${icon('triangle-alert')}${alert.map(([c,l])=>`${esc(c)}: ${(cats[c]||0)>l?'passou do limite':`${pct((cats[c]||0)/l)} do limite`}`).join(' · ')}</p>`:''}${top.length?`<div class="cats">${top.map(catLine).join('')}</div>`:empty('Nenhuma saída neste mês.')}`,`<button type="button" class="chip" data-budget-edit>${icon('gauge')}Orçamento</button>`);
   const line=networthLine(), last=line.at(-1);
   const worth=card('Patrimônio',last?`<p class="money-hero small-hero">${currency(last.total)}</p><dl class="pair"><div><dt>Em conta</dt><dd>${currency(last.cash)}</dd></div><div><dt>Investido</dt><dd>${currency(last.invested)}</dd></div></dl>${line.length>1?lineChart(line):''}<p class="muted small">Última foto em ${dayLabel(last.day)}.</p>`:`<div class="empty"><p>Diga quanto tem em cada conta e o app guarda a foto com a data.</p></div>`,`<button type="button" class="chip" data-snapshot>${icon('camera')}${last?'Atualizar':'Primeira foto'}</button>`);
   const list=card('Lançamentos',`<div class="bar-line">${tabs('filter',S.filter,[['all','Todos'],['income','Entradas'],['expense','Saídas']])}<label class="search">${icon('search')}<input id="search" type="search" placeholder="Buscar" value="${esc(S.search)}" aria-label="Buscar lançamentos"></label></div>${items.map(r=>`<button type="button" class="tx" data-edit="${r.id}"><span>${esc(r.title)}<small>${esc(r.details.category)}</small></span><b class="${r.details.direction==='income'?'positive':''}">${r.details.direction==='income'?'+ ':''}${currency(r.details.amount_cents)}</b></button>`).join('')||empty('Nenhum lançamento aqui.','transaction')}${f.tx.length?`<button type="button" class="text-button" data-export-csv>${icon('download')}Exportar CSV</button>`:''}`);
   return `${head('Dinheiro','',iconButton('plus','Novo lançamento','data-new="transaction"'))}<div class="bar-line">${pager(esc(monthName(S.month)),'data-month-shift="-1"','data-month-shift="1"','data-this-month')}<button type="button" class="secondary compact" data-statement>${icon('file-up')}Importar do Nubank</button></div><div class="two">${`<div>${spent}${byCat}</div><div>${worth}${list}</div>`}</div>`;
+}
+
+// Quantos itens faltam hoje, no ícone do app (iPhone com o app na tela de início).
+function updateBadge() {
+  if(!('setAppBadge' in navigator)||!S.records.length)return;
+  const g=todayGroups(S.today), n=[...g.morning,...g.middle,...g.night,...g.work].filter(r=>!closed(r,S.today)).length;
+  (n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{});
+}
+
+// ---------- Férias ----------
+const vacationKinds = {trabalho:'Tarefas de trabalho',tarefas:'Outras tarefas',habitos:'Hábitos',treinos:'Treinos'};
+const onVacation = (day=S.today) => { const v=S.settings.vacation; return v&&day>=v.from&&day<=v.to?v:null; };
+function vacationBanner() {
+  const v=onVacation(); if(!v)return '';
+  return `<button type="button" class="vacation-banner" data-view="settings">${icon('palmtree')}<span>De férias até ${dayLabel(v.to)}<small>Pausado: ${v.kinds.map(k=>vacationKinds[k].toLowerCase()).join(', ')}</small></span>${icon('chevron-right')}</button>`;
+}
+function vacationCard() {
+  const v=S.settings.vacation, soon=v&&v.to>=S.today;
+  const body=soon?`<p class="figure-line">${icon('palmtree')}<span>${v.from<=S.today?'De férias':'Férias marcadas'} de ${dayLabel(v.from)} a ${dayLabel(v.to)}</span></p><p class="muted small">Pausado: ${v.kinds.map(k=>vacationKinds[k].toLowerCase()).join(', ')}. Esses dias saem da conta e não quebram sequência.</p><div class="actions"><button type="button" class="secondary compact" data-vacation-off>${v.from<=S.today?'Voltar das férias':'Desmarcar'}</button></div>`
+    :`<form id="vacation-form"><div class="form-grid">${input('from','Saio em','date',S.today,'required')}${input('to','Volto em','date',shift(S.today,14),'required')}</div><fieldset class="checks"><legend>O que pausar</legend>${Object.entries(vacationKinds).map(([k,l])=>`<label class="check"><input type="checkbox" name="kinds" value="${k}" ${k==='trabalho'?'checked':''}><span>${l}</span></label>`).join('')}</fieldset><p class="muted small">O que ficar pausado sai da conta nesses dias e não quebra sequência.</p><button class="primary compact" type="submit">${icon('palmtree')}Marcar férias</button></form>`;
+  return card('Modo férias',body);
+}
+
+// ---------- Lembretes no celular ----------
+const b64uBytes = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
+function remindersCard() {
+  const r=S.settings.reminders||{}, devices=S.settings.push?.devices||0, can='PushManager' in window&&'serviceWorker' in navigator&&'Notification' in window;
+  const ios=/iphone|ipad/i.test(navigator.userAgent), installed=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  if(!can||(ios&&!installed))return card('Lembretes no celular',`<p class="muted">${ios?'No iPhone, os lembretes só funcionam com o app na tela de início: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início. Abra por lá e volte aqui.':'Este navegador não recebe notificações.'}</p>${devices?`<p class="muted small">Ligados em ${plural(devices,'aparelho','aparelhos')}.</p>`:''}`);
+  const on=r.on&&devices&&Notification.permission==='granted';
+  if(!on)return card('Lembretes no celular',`<p class="muted">Um aviso de manhã com o dia, outro à noite se faltar algo para fechar, e o resumo da semana no domingo.</p><div class="actions"><button type="button" class="primary compact" data-push-on>${icon('bell-ring')}Ligar lembretes</button></div>`);
+  return card('Lembretes no celular',`<form id="reminders-form"><div class="form-grid">${input('morning','Manhã','time',r.morning||'07:30')}${input('evening','Noite','time',r.evening||'21:00')}</div><label class="switch"><span>Resumo da semana<small>Domingo, às 19h</small></span><input type="checkbox" name="weekly" ${r.weekly!==false?'checked':''}><i></i></label><div class="actions"><button class="primary compact" type="submit">Salvar</button><button type="button" class="secondary compact" data-push-test>${icon('bell')}Testar</button><button type="button" class="text-button danger" data-push-off>Desligar</button></div><p class="muted small">Ligados em ${plural(devices,'aparelho','aparelhos')}.</p></form>`);
+}
+function budgetSheet() {
+  const lim=S.settings.budgets||{}, spent=records('transaction').filter(r=>r.details.direction==='expense').map(r=>r.details.category), cats=[...new Set([...Object.keys(lim),...spent,...S.settings.categories])].filter(Boolean);
+  sheet('Orçamento do mês',`<form id="budget-form" class="budget-form"><p class="muted small">Quanto pode sair por mês em cada categoria. Vazio fica sem limite.</p>${cats.map(c=>`<label class="budget-line"><span>${esc(c)}</span><input name="b:${esc(c)}" inputmode="decimal" placeholder="sem limite" value="${lim[c]?(lim[c]/100).toFixed(2).replace('.',','):''}"></label>`).join('')}<button class="primary" type="submit">Salvar</button></form>`,true);
+}
+async function pushOn() {
+  if(await Notification.requestPermission()!=='granted')return toast('Sem permissão, o celular não deixa avisar. Libere nos ajustes do aparelho.');
+  const reg=await navigator.serviceWorker.ready, key=(await api('push_key')).key;
+  let sub=await reg.pushManager.getSubscription();
+  if(sub&&!sub.options?.applicationServerKey)await sub.unsubscribe().then(()=>sub=null);
+  sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uBytes(key)});
+  const res=await api('push_subscribe',{subscription:sub.toJSON()});
+  S.settings.push={devices:res.devices}; S.settings.reminders={...(S.settings.reminders||{}),on:true}; render(); toast('Lembretes ligados.');
+}
+
+// ---------- Resumo da semana ----------
+function weekReport(day) {
+  const week=weekOf(day), w=weekTotals(day), list=[...records('habit'),...records('task'),...records('workout')].filter(repeats);
+  let missed=0; const why={}, rate=[];
+  for(const r of list){let due_=0,ok=0;for(const d of week){if(d>S.today||!due(r,d))continue;due_++;if(done(r,d))ok++;if(missed_(r,d)){missed++;const y=r.details.missed_why?.[d];if(y)why[y]=(why[y]||0)+1;}}if(due_>=2)rate.push({r,ratio:ok/due_,due:due_,ok});}
+  rate.sort((a,b)=>b.ratio-a.ratio||b.due-a.due);
+  return {w,missed,why:Object.entries(why).sort((a,b)=>b[1]-a[1])[0],best:rate[0],worst:rate.filter(x=>x.ratio<.6).at(-1),full:w.days.filter(d=>d.possible&&d.earned>=d.possible).length};
+}
+const missed_ = (r,d) => missed(r,d);
+const reasons = {cansaco:'cansaço',tempo:'falta de tempo',esqueci:'esquecimento',saude:'saúde',outro:'outro motivo'};
+function weekCard() {
+  const wd=weekday(S.today); if(S.day!==S.today||(wd!==7&&wd!==1))return '';
+  const day=wd===7?S.today:shift(S.today,-1), key=weekStart(day); if(localStorage.getItem('cv-week-seen')===key)return '';
+  const x=weekReport(day), hit=x.w.target&&x.w.earned>=x.w.target;
+  const lines=[`<li>${icon('target')}<span><b>${num(x.w.earned)}</b> de ${num(x.w.target)} pontos${hit?', semana batida':''}</span></li>`,
+    x.full?`<li>${icon('calendar-check')}<span>${plural(x.full,'dia fechado','dias fechados')} por completo</span></li>`:'',
+    x.best?`<li>${icon('flame')}<span>Mais firme: <b>${esc(x.best.r.title)}</b>, ${x.best.ok} de ${x.best.due}</span></li>`:'',
+    x.worst&&x.worst!==x.best?`<li>${icon('trending-down')}<span>Mais difícil: <b>${esc(x.worst.r.title)}</b>, ${x.worst.ok} de ${x.worst.due}</span></li>`:'',
+    x.missed?`<li>${icon('x')}<span>${plural(x.missed,'vez','vezes')} "não fiz"${x.why?`, mais por ${reasons[x.why[0]]}`:''}</span></li>`:''].join('');
+  const ask=`Me ajuda a fechar a semana e planejar a próxima. Fiz ${x.w.earned} de ${x.w.target} pontos${x.best?`, o mais firme foi ${x.best.r.title}`:''}${x.worst?`, o mais difícil foi ${x.worst.r.title}`:''}.`;
+  return `<section class="card week-card"><header class="card-head"><h2>${wd===7?'Sua semana':'Semana passada'}</h2><button type="button" class="icon-button" data-week-hide="${key}" aria-label="Fechar resumo">${icon('x')}</button></header><ul class="week-lines">${lines}</ul><button type="button" class="chip" data-week-talk="${esc(ask)}" data-week-key="${key}">${icon('sparkles')}Planejar a próxima com o assistente</button></section>`;
+}
+
+// ---------- Padrões ----------
+function patterns() {
+  const end=shift(S.today,-1), span=Array.from({length:56},(_,i)=>shift(end,-i)).reverse(), out=[];
+  const habits=records('habit').filter(repeats);
+  let best=null;
+  for(const r of habits){
+    const per=Array.from({length:7},()=>({due:0,ok:0})); let due_=0,ok=0;
+    for(const d of span){if(!due(r,d))continue;const w=weekday(d)-1;per[w].due++;due_++;if(done(r,d)){per[w].ok++;ok++;}}
+    if(due_<10)continue;
+    const all=ok/due_; if(!best||all>best.all)best={r,all};
+    const weak=per.map((p,i)=>({...p,i,ratio:p.due?p.ok/p.due:1})).filter(p=>p.due>=3&&p.ratio<=all-.3).sort((a,b)=>a.ratio-b.ratio)[0];
+    if(weak)out.push(`<li>${icon('calendar-x')}<span><b>${esc(r.title)}</b> costuma falhar ${weak.i>=5?'aos':'às'} ${dayNames[weak.i].toLowerCase()}s: ${weak.ok} de ${weak.due}, contra ${pct(all)} nos outros dias.</span></li>`);
+  }
+  if(best&&best.all>=.7)out.unshift(`<li>${icon('flame')}<span><b>${esc(best.r.title)}</b> é o seu hábito mais firme: ${pct(best.all)} nas últimas 8 semanas.</span></li>`);
+  const why={}; for(const r of [...habits,...records('task'),...records('workout')])for(const [d,y] of Object.entries(r.details.missed_why||{}))if(d>=span[0])why[y]=(why[y]||0)+1;
+  const top=Object.entries(why).sort((a,b)=>b[1]-a[1])[0];
+  if(top&&top[1]>=2)out.push(`<li>${icon('battery-low')}<span>O que mais atrapalha: <b>${reasons[top[0]]}</b>, ${top[1]} vezes.</span></li>`);
+  const junk=new Set(records('meal').filter(r=>r.details.junk).map(r=>r.day)), trained=new Set();
+  for(const r of records('workout')){(r.details.completed_dates||[]).forEach(d=>trained.add(d));if(!repeats(r)&&r.status==='done')trained.add(r.details.completed_at||r.day);}
+  const ate=new Set(records('meal').map(r=>r.day)), tDays=span.filter(d=>trained.has(d)&&ate.has(d)), rDays=span.filter(d=>!trained.has(d)&&ate.has(d));
+  if(tDays.length>=4&&rDays.length>=4){const a=tDays.filter(d=>junk.has(d)).length/tDays.length,b=rDays.filter(d=>junk.has(d)).length/rDays.length;
+    if(b-a>=.15)out.push(`<li>${icon('salad')}<span>Nos dias de treino você come melhor: besteira em ${pct(a)} deles, contra ${pct(b)} nos outros.</span></li>`);
+    else if(a-b>=.15)out.push(`<li>${icon('pizza')}<span>Depois de treinar a besteira aparece mais: ${pct(a)} dos dias de treino, contra ${pct(b)}.</span></li>`);}
+  return card('Padrões',out.length?`<ul class="week-lines">${out.slice(0,5).join('')}</ul><p class="muted small">Das últimas 8 semanas.</p>`:'<p class="muted">Ainda é pouco dado. Com umas semanas de uso, aparece aqui o que funciona e o que atrapalha.</p>');
+}
+
+// ---------- Meta com número ----------
+function goalCount(g) {
+  const r=find(g.id), d=r?.details||{}; if(!d.target)return '';
+  const count=d.count||0, left=Math.max(0,d.target-count), end=g.day||`${S.today.slice(0,4)}-12-31`;
+  const start=g.scope==='ano'?`${end.slice(0,4)}-01-01`:(r.created_at||S.today).slice(0,10);
+  const total=Math.max(1,(new Date(end)-new Date(start))/864e5), gone=clamp((new Date(S.today)-new Date(start))/864e5/total), expected=d.target*gone;
+  const months=Math.max(1,Math.ceil((new Date(end)-new Date(S.today))/864e5/30.4));
+  const pace=!left?pill('Número batido','green','trophy'):S.today<start?'':count>=expected?pill('No ritmo','green','check'):pill(`${Math.ceil(left/months)} por mês até lá`,'volt');
+  return `<div class="goal-count"><p><b>${num(count)}</b> de ${num(d.target)} ${esc(d.unit||'')}</p><button type="button" class="chip" data-goal-inc="${g.id}" aria-label="Somar 1 em ${esc(g.title)}">${icon('plus')}1</button></div>${bar(count/d.target,left?'volt':'green')}${pace?`<div class="goal-pace">${pace}</div>`:''}`;
 }
 
 /* ---- Você ---- */
@@ -333,12 +441,12 @@ function challengeCard() {
 }
 function progressoTab() {
   const g=S.game, low=[...g.week_pattern].filter(x=>x.ratio!==null).sort((a,b)=>a.ratio-b.ratio)[0];
-  return `<div class="two"><div>${challengeCard()}${card('Últimos 60 dias',`${squares(g.map.map(d=>({...d,title:`${dayLabel(d.day)}: ${d.ratio===null?'sem nada marcado':pct(d.ratio)}`})))}<p class="muted small">Mais aceso, mais coisa feita.</p>`)}</div><div>${card('Áreas da vida',g.areas.length?`<div class="areas">${g.areas.map(a=>`<div class="area">${icon(lifeAreas[a.area][1])}<span>${lifeAreas[a.area][0]}</span><b>${pct(a.ratio)}</b>${bar(a.ratio,a.ratio>=.7?'green':'volt')}</div>`).join('')}</div><p class="muted small">Ritmo dos últimos 30 dias. Sobe e desce com a fase, não é nota.</p>`:empty('Aparece quando houver hábitos e tarefas.'))}${card('Padrão da semana',`<div class="pattern">${g.week_pattern.map(x=>`<div><span>${dayNames[x.weekday-1]}</span>${bar(x.ratio||0,'volt')}<b>${x.ratio===null?'':pct(x.ratio)}</b></div>`).join('')}</div>${low&&low.ratio<.7?`<p class="muted small">${dayNames[low.weekday-1]} é o dia que mais pede folga no plano.</p>`:''}`)}</div></div>`;
+  return `<div class="two"><div>${challengeCard()}${patterns()}${card('Últimos 60 dias',`${squares(g.map.map(d=>({...d,title:`${dayLabel(d.day)}: ${d.ratio===null?'sem nada marcado':pct(d.ratio)}`})))}<p class="muted small">Mais aceso, mais coisa feita.</p>`)}</div><div>${card('Áreas da vida',g.areas.length?`<div class="areas">${g.areas.map(a=>`<div class="area">${icon(lifeAreas[a.area][1])}<span>${lifeAreas[a.area][0]}</span><b>${pct(a.ratio)}</b>${bar(a.ratio,a.ratio>=.7?'green':'volt')}</div>`).join('')}</div><p class="muted small">Ritmo dos últimos 30 dias. Sobe e desce com a fase, não é nota.</p>`:empty('Aparece quando houver hábitos e tarefas.'))}${card('Padrão da semana',`<div class="pattern">${g.week_pattern.map(x=>`<div><span>${dayNames[x.weekday-1]}</span>${bar(x.ratio||0,'volt')}<b>${x.ratio===null?'':pct(x.ratio)}</b></div>`).join('')}</div>${low&&low.ratio<.7?`<p class="muted small">${dayNames[low.weekday-1]} é o dia que mais pede folga no plano.</p>`:''}`)}</div></div>`;
 }
 function goalCard(g) {
   const r=find(g.id); if(!r)return '';
   const p=g.status&&paceLabel[g.status], m=g.milestones;
-  return `<article class="card goal"><header><button type="button" class="row-main" data-edit="${g.id}"><strong>${esc(g.title)}</strong><small>${g.scope==='ano'?`Meta de ${g.day.slice(0,4)}`:g.day?`Até ${dayLabel(g.day)}`:'Sem prazo'}</small></button>${tick(r,S.today)}</header>${m.length?`<ol class="stones">${m.map((x,i)=>`<li class="${x.done?'lit':i===g.current?'now':''}"><button type="button" data-stone="${i}" data-goal="${g.id}" aria-pressed="${x.done}" aria-label="${x.done?'Reabrir':'Concluir'} marco ${esc(x.title)}"><i></i></button><span>${esc(x.title)}${x.day&&!x.done?`<small>${deadline(x.day)}</small>`:''}</span></li>`).join('')}</ol>`:''}<footer>${p?pill(p[0],p[1],p[2]):''}${g.days_left!==null&&g.days_left>=0?pill(plural(g.days_left,'dia','dias')):''}${g.linked.length?`<small>${icon('link-2')}${esc(g.linked.map(h=>h.title).join(', '))}</small>`:`<button type="button" class="text-button" data-edit="${g.id}">Ligar a hábitos</button>`}</footer></article>`;
+  return `<article class="card goal"><header><button type="button" class="row-main" data-edit="${g.id}"><strong>${esc(g.title)}</strong><small>${g.scope==='ano'?`Meta de ${g.day.slice(0,4)}`:g.day?`Até ${dayLabel(g.day)}`:'Sem prazo'}</small></button>${tick(r,S.today)}</header>${goalCount(g)}${m.length?`<ol class="stones">${m.map((x,i)=>`<li class="${x.done?'lit':i===g.current?'now':''}"><button type="button" data-stone="${i}" data-goal="${g.id}" aria-pressed="${x.done}" aria-label="${x.done?'Reabrir':'Concluir'} marco ${esc(x.title)}"><i></i></button><span>${esc(x.title)}${x.day&&!x.done?`<small>${deadline(x.day)}</small>`:''}</span></li>`).join('')}</ol>`:''}<footer>${p?pill(p[0],p[1],p[2]):''}${g.days_left!==null&&g.days_left>=0?pill(plural(g.days_left,'dia','dias')):''}${g.linked.length?`<small>${icon('link-2')}${esc(g.linked.map(h=>h.title).join(', '))}</small>`:`<button type="button" class="text-button" data-edit="${g.id}">Ligar a hábitos</button>`}</footer></article>`;
 }
 function metasTab() {
   const gy=goalYear(), past=S.game.goals.filter(pastGoal), year=S.game.goals.filter(g=>g.scope==='ano'&&!pastGoal(g)), goals=S.game.goals.filter(g=>g.scope!=='ano'), {trophies=[],hall=[]}=S.goals||{};
@@ -478,7 +586,7 @@ function settingsView() {
   const data=card('Seus dados',`${m?`<p class="muted small">Importação do app anterior feita em ${dayLabel(m.imported_at.slice(0,10))}, de ${dayLabel(m.from)} a ${dayLabel(m.to)}.</p>`:''}<div class="actions"><button type="button" class="secondary compact" data-backup>${icon('download')}Exportar tudo</button><label class="secondary compact file-label">${icon('upload')}Importar arquivo<input type="file" id="import-file" accept="application/json,.json"></label><button type="button" class="secondary compact" data-migrate>${icon('database')}Importar do app anterior</button><button type="button" class="text-button" data-archives>${icon('archive')}Arquivados</button></div><div id="archives"></div>`);
   const links=card('Conexões',`${integration('calendar-days','Calendário do celular',S.settings.calendar_token?'Assinatura ativa. Trate o endereço como senha':'Assine sua agenda no iPhone ou no Google',linkButton('calendar'))}${S.settings.calendar_token?copyField('Endereço da assinatura',linkUrl('calendar'),true):''}${integration('smartphone','Widget na tela de início',S.settings.widget_token?'Ativo. Cole o script no Scriptable':'O dia e a semana, pelo app Scriptable',linkButton('widget'))}${S.settings.widget_token?`<button type="button" class="secondary compact" data-copy-script>${icon('copy')}Copiar script do widget</button>`:''}${integration('zap','Atalhos e Siri',S.settings.atalhos_token?'Ativo. Use o endereço e a chave nos seus atalhos':'Marcar hábito por voz',linkButton('atalhos'))}${S.settings.atalhos_token?`${copyField('Endereço dos atalhos',web('atalhos.php'))}${copyField('Chave dos atalhos',S.settings.atalhos_token,true)}<p class="muted small">Em “Obter conteúdo da URL”: método POST, corpo JSON, com os campos t, acao e o resto conforme a ação.</p>`:''}${integration('activity','Strava',st.conectado?`Conectado${st.atleta?` como ${esc(st.atleta)}`:''}${synced}`:'Traz corridas e treinos sozinho',st.conectado?'<button type="button" class="text-button" data-strava="sync">Sincronizar</button><button type="button" class="text-button danger" data-strava="disconnect">Desligar</button>':st.configurado?'<button type="button" class="text-button" data-strava="connect">Conectar</button>':'')}${st.conectado?'':`<details class="more"><summary>Credenciais do Strava</summary><form id="strava-form"><label>Client ID<input name="client_id" inputmode="numeric" value="${esc(st.client_id||'')}" required></label><label>Client Secret<input name="client_secret" type="password" placeholder="${st.configurado?'Já guardado. Preencha para trocar':''}" ${st.configurado?'':'required'}></label><button class="secondary compact" type="submit">Salvar credenciais</button></form><p class="muted small">Pegue os dois em strava.com/settings/api e use marcosmedeiros.site em “Authorization Callback Domain”.</p></details>`}`);
   const account=card('Conta',`<div class="setting">${icon('user-round')}<span>${esc(S.user.name)}<small>${esc(S.user.email)}</small></span><button type="button" class="text-button danger" data-logout>Sair</button></div>`);
-  return `${backHead('Ajustes','','you')}<div class="two settings"><div>${assistant}${money}</div><div>${links}${data}${account}</div></div>`;
+  return `${backHead('Ajustes','','you')}<div class="two settings"><div>${remindersCard()}${vacationCard()}${assistant}${money}</div><div>${links}${data}${account}</div></div>`;
 }
 async function loadConnections() {
   try { const list=await api('connections'), el=$('#connections'); if(!el)return; el.innerHTML=list.length?list.map(c=>integration('plug',esc(c.name),c.scope.includes('write')?'Leitura e escrita':'Somente leitura',`<button type="button" class="text-button danger" data-revoke="${c.id}">Revogar</button>`)).join(''):'<p class="muted small">Nenhum assistente conectado.</p>'; icons(); } catch(e) { if($('#connections'))$('#connections').textContent=e.message; }
@@ -506,6 +614,7 @@ const parentView = {settings:'you',history:'you',habits:'today',progress:'fit'};
 const navItem = (key,cls) => { const on=key===S.view||(parentView[S.view]===key&&!(cls==='side-item'&&S.view==='settings')); return `<button type="button" class="${cls} ${on?'on':''} nav-${key}" data-view="${key}" ${key===S.view?'aria-current="page"':''}>${icon(views[key][1])}<span>${views[key][0]}</span></button>`; };
 function render() {
   if(!S.user)return;
+  queueMicrotask(updateBadge);
   const shell=$('#shell'), main=$('#main'), focus=focusKey(), entering=S.drawn!==S.view, order=[...mainViews,'you'];
   document.title=`${views[S.view][0]} · Controle Vida`;
   shell.dataset.view=S.view;
@@ -606,13 +715,18 @@ async function mark(id,day,button,quiet) {
   } catch(e) { swap(r); if(S.view==='miro')mountBoard(); else render(); toast(e.message); }
   finally { busy.delete(id); }
 }
-async function markMissed(id,day,on) {
+function reasonSheet(id,day) {
+  const r=find(id); if(!r)return; $('#editor').close();
+  sheet(`Não fiz ${r.title}`,`<p class="muted small">O que pegou? Ajuda a ver o padrão depois.</p>${Object.entries(reasons).map(([k,l])=>`<button type="button" data-miss-why="${id}" data-on="${day}" data-why="${k}">${icon({cansaco:'battery-low',tempo:'clock',esqueci:'brain',saude:'thermometer',outro:'circle-help'}[k])}${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}<button type="button" data-miss-why="${id}" data-on="${day}" data-why="">${icon('x')}Só anotar<em>sem motivo</em></button>`);
+}
+async function markMissed(id,day,on,why='') {
   const r=find(id); if(!r||busy.has(id))return; busy.add(id); closeSheet(); $('#editor').close();
   const next=structuredClone(r), list=(r.details.missed_dates||[]).filter(d=>d!==day), before=weekTotals(day);
   next.details.missed_dates=on?[...list,day].sort():list; next.details.completed_dates=(r.details.completed_dates||[]).filter(d=>d!==day);
+  const whys={...(r.details.missed_why||{})}; delete whys[day]; if(on&&why)whys[day]=why; next.details.missed_why=whys;
   swap(next); render(); rollCore(before,weekTotals(day),day);
   try {
-    swap(await api('mark',{id,revision:r.revision,day,missed:on})); syncScore();
+    swap(await api('mark',{id,revision:r.revision,day,missed:on,reason:why})); syncScore();
     if(on)toast('Anotado: não fez. Amanhã é outro dia.',()=>markMissed(id,day,false));
   } catch(e) { swap(r); render(); toast(e.message); }
   finally { busy.delete(id); }
@@ -703,6 +817,7 @@ function openEditor(kind,id,defaults={}) {
     const scope=r?d.scope||'objetivo':defaults.scope||'objetivo', y=Number(S.today.slice(0,4)), own=Number((r?.day||'').slice(0,4))||0, years=[...new Set([own,y,y+1].filter(Boolean))].sort(), pick=scope==='ano'&&own?own:S.today.slice(5)>='11-01'?y+1:y;
     f+=`${choice('scope','Tamanho',{ano:'Meta do ano',objetivo:'Objetivo'},scope)}<div data-when="ano" ${scope==='ano'?'':'hidden'}>${select('goal_year','Ano',Object.fromEntries(years.map(n=>[n,n])),pick)}</div><div data-when="objetivo" ${scope==='ano'?'hidden':''}>${input('day','Prazo','date',scope==='ano'?'':value||'')}</div><fieldset class="stones-edit"><legend>Marcos no caminho</legend><div id="stone-rows">${(d.milestones||[]).map(stoneRow).join('')}</div><button type="button" class="text-button" data-stone-add>${icon('plus')}Marco</button></fieldset>${records('habit').length?`<fieldset class="checks"><legend>Hábitos que levam até ela</legend>${inOrder(records('habit')).map(h=>`<label><input type="checkbox" name="habit_ids" value="${h.id}" ${(d.habit_ids||[]).includes(h.id)?'checked':''}><span>${esc(h.title)}</span></label>`).join('')}</fieldset>`:''}`;
   }
+  if(kind==='goal')f+=`<fieldset class="goal-number"><legend>Tem um número? (opcional)</legend><div class="form-grid three">${input('target','Meta','number',d.target||'','min="0" max="1000000" placeholder="6"')}${input('unit','De quê','text',d.unit||'','maxlength="30" placeholder="livros"')}${input('count','Já fiz','number',d.count||0,'min="0" max="1000000"')}</div></fieldset>`;
   if(kind==='reward')f+=input('price','Preço em pontos','number',d.price||600,'min="1" max="1000000" required')+'<p class="muted small">Uma semana boa rende uns 600 pontos.</p>';
   if(['task','habit','workout'].includes(kind)) {
     const rec=d.recurrence||(kind==='habit'?'daily':'once'), start=value??(!r&&kind!=='habit'?S.day:'');
@@ -741,6 +856,7 @@ async function saveEditor(event) {
       const dates=fd.getAll('ms_day'), marks=fd.getAll('ms_done');
       details.milestones=fd.getAll('ms_title').map((title,i)=>({title:title.trim(),day:dates[i],done:marks[i]==='1'})).filter(m=>m.title);
       details.habit_ids=fd.getAll('habit_ids'); if(details.scope==='ano')day=`${fd.get('goal_year')}-12-31`;
+      details.target=Number(fd.get('target'))||0; details.count=Number(fd.get('count'))||0; details.unit=String(fd.get('unit')||'').trim();
     }
     const payload={kind,title:fd.get('title'),day,details}; if(id)Object.assign(payload,{id,revision});
     const saved=await api('save',payload), list=sideKinds.includes(kind)?'side':'records';
@@ -823,7 +939,16 @@ const actions = {
   paperAdd:()=>{$('#note-sheet .paper-list').insertAdjacentHTML('beforeend',paperItem());icons();$('#note-sheet .paper-item:last-child input').focus();},
   edit:b=>{const r=find(b.dataset.edit);if(r?.kind==='note')return openNote(r.id);if(r)openEditor(r.kind,r.id,{on:b.closest('[data-day]')?.dataset.day||b.closest('[data-drop]')?.dataset.drop||''});},
   skipOne:b=>{$('#editor').close();return moveDay(b.dataset.skipOne,b.dataset.on,'');},
-  miss:b=>markMissed(b.dataset.miss,b.dataset.on,!('undo' in b.dataset)),
+  miss:b=>'undo' in b.dataset?markMissed(b.dataset.miss,b.dataset.on,false):reasonSheet(b.dataset.miss,b.dataset.on),
+  missWhy:b=>markMissed(b.dataset.missWhy,b.dataset.on,true,b.dataset.why),
+  goalInc:async b=>{const r=find(b.dataset.goalInc);if(!r)return;b.disabled=true;const n=(r.details.count||0)+1;await patch(r,{count:n});S.gameStale=true;render();toast(n>=r.details.target?'Número batido! Quando quiser, marque a meta como cumprida.':`${n} de ${r.details.target}.`,async()=>{await patch(find(r.id),{count:n-1});render();});},
+  vacationOff:async b=>{b.disabled=true;await api('vacation',{on:false});await refresh(true);toast('Bem-vindo de volta.');},
+  pushOn:b=>{b.disabled=true;return pushOn().finally(()=>{b.disabled=false;});},
+  pushTest:async()=>{const r=await api('push_test',{});toast(r.sent?'Mandei. Deve chegar em segundos.':'Nenhum aparelho respondeu. Desligue e ligue de novo.');},
+  pushOff:async()=>{await api('push_off',{});const sub=await(await navigator.serviceWorker.ready).pushManager.getSubscription();await sub?.unsubscribe();S.settings.push={devices:0};S.settings.reminders={...(S.settings.reminders||{}),on:false};render();toast('Lembretes desligados.');},
+  weekHide:b=>{localStorage.setItem('cv-week-seen',b.dataset.weekHide);render();},
+  weekTalk:b=>{localStorage.setItem('cv-week-seen',b.dataset.weekKey);S.draft=b.dataset.weekTalk;goTalk();},
+  budgetEdit:()=>budgetSheet(),
   endFrom:b=>endFrom(b.dataset.endFrom,b.dataset.on),
   carry:b=>{b.disabled=true;return carryGoal(b.dataset.carry);},
   check:b=>mark(b.dataset.check,b.dataset.day||S.day,b),
@@ -912,6 +1037,9 @@ const forms = {
   },
   'strava-form':async(form,fd)=>{await strava('credentials',{client_id:fd.get('client_id'),client_secret:fd.get('client_secret')});await refresh();toast('Credenciais guardadas. Agora toque em Conectar.');},
   'assistant-form':async(form,fd)=>{const body={chat_only:fd.get('chat_only')==='on'};if(fd.get('api_key'))body.api_key=String(fd.get('api_key')).trim();await api('assistant',body);await refresh();paintChat();toast('Assistente atualizado.');},
+  'vacation-form':async(form,fd)=>{await api('vacation',{on:true,from:fd.get('from'),to:fd.get('to'),kinds:fd.getAll('kinds')});await refresh(true);toast('Férias marcadas. Bom descanso!');},
+  'reminders-form':async(form,fd)=>{S.settings.reminders=await api('reminders',{on:true,morning:fd.get('morning'),evening:fd.get('evening'),weekly:fd.get('weekly')==='on'});toast('Horários salvos.');},
+  'budget-form':async(form,fd)=>{const b={};for(const [k,v] of fd.entries())if(k.startsWith('b:')&&String(v).trim())b[k.slice(2)]=cents(v);S.settings.budgets=await api('budgets',{budgets:b});closeSheet();render();toast('Orçamento salvo.');},
   'settings-form':async(form,fd)=>{await api('settings',{initial_balance_cents:cents(fd.get('balance')),categories:fd.get('categories').split('\n').map(s=>s.trim()).filter(Boolean)});await refresh();toast('Ajustes salvos.');},
   'season-form':async(form,fd)=>{await api('season',{season_start:fd.get('season_start')});await refresh();toast('Início da temporada atualizado.');}
 };

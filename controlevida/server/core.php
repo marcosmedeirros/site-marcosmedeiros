@@ -206,6 +206,8 @@ function cv_settings_safe(array $data): array {
             'conectado' => !empty($s['refresh_token']), 'atleta' => $s['atleta'] ?? '', 'last_sync' => $s['last_sync'] ?? 0];
     }
     // The API key never goes back to the browser; the screen only learns that one is set.
+    // Chave do Web Push e endereços dos aparelhos ficam no servidor; a tela só sabe quantos são.
+    if (isset($data['push'])) $data['push'] = ['devices' => count($data['push']['subs'] ?? [])];
     if (isset($data['assistant'])) $data['assistant'] = ['configurado' => !empty($data['assistant']['api_key']), 'chat_only' => !empty($data['assistant']['chat_only'])];
     return $data;
 }

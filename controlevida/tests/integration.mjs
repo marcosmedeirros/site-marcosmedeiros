@@ -498,6 +498,52 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal((await api('mark',{id:once.id,revision:once.revision,day:'2026-11-10',missed:true})).status,400,'a one-off task moves instead');
     await archiveAll([w,once,meet,h]);
   });
+  await t.test('vacation, reasons, numeric goals, budgets and phone reminders',async()=>{
+    const week='score&day=2026-11-11';
+    let work=(await(await api('save',{kind:'task',title:'Reunião softa',day:'2026-11-02',details:{recurrence:'weekly',weekdays:[2,3],area:'trabalho'}})).json()).data;
+    let water=(await(await api('save',{kind:'habit',title:'Água',day:'2026-11-02',details:{recurrence:'daily'}})).json()).data;
+    const before=await get(week);
+    assert.equal((await api('vacation',{on:true,from:'2026-11-10',to:'2026-11-12',kinds:[]})).status,400,'something has to pause');
+    const v=await(await api('vacation',{on:true,from:'2026-11-10',to:'2026-11-12',kinds:['trabalho']})).json();
+    assert.deepEqual(v.data.vacation,{from:'2026-11-10',to:'2026-11-12',kinds:['trabalho']});
+    assert.equal(before.possible-(await get(week)).possible,20,'work leaves the week, habits stay');
+    work=(await get('list')).find(r=>r.id===work.id);
+    assert.deepEqual(work.details.vacation_days,['2026-11-10','2026-11-11']);
+    assert.equal((await get('bootstrap')).settings.vacation.to,'2026-11-12');
+    await api('vacation',{on:false});
+    assert.equal((await get(week)).possible,before.possible,'coming back restores everything');
+    assert.equal((await get('bootstrap')).settings.vacation,undefined);
+    // Motivo do "não fiz".
+    water=(await(await api('mark',{id:water.id,revision:water.revision,day:'2026-11-10',missed:true,reason:'cansaco'})).json()).data;
+    assert.deepEqual(water.details.missed_why,{'2026-11-10':'cansaco'});
+    water=(await(await api('mark',{id:water.id,revision:water.revision,day:'2026-11-10',done:true})).json()).data;
+    assert.equal(water.details.missed_why,undefined,'doing it clears the reason');
+    // Meta com número.
+    let books=(await(await api('save',{kind:'goal',title:'Ler 6 livros',day:'2027-12-31',details:{scope:'ano',target:6,count:1,unit:'livros'}})).json()).data;
+    assert.deepEqual([books.details.target,books.details.count,books.details.unit],[6,1,'livros']);
+    books=(await(await api('save',{id:books.id,revision:books.revision,kind:'goal',title:'Ler 6 livros',day:'2027-12-31',details:{scope:'ano',count:2}})).json()).data;
+    assert.deepEqual([books.details.target,books.details.count],[6,2],'the count moves alone');
+    // Orçamento.
+    const b=await(await api('budgets',{budgets:{Delivery:30000,Lazer:0}})).json();
+    assert.deepEqual(b.data,{Delivery:30000});
+    assert.deepEqual((await get('bootstrap')).settings.budgets,{Delivery:30000});
+    // Lembretes: a chave pública sai, a privada nunca.
+    const key=(await get('push_key')).key;
+    assert.match(key,/^[A-Za-z0-9_-]{86,88}$/);
+    const ecdh=(await import('node:crypto')).createECDH('prime256v1');ecdh.generateKeys();
+    assert.equal((await api('push_subscribe',{subscription:{endpoint:'http://x/1',keys:{p256dh:ecdh.getPublicKey('base64url'),auth:'AAAAAAAAAAAAAAAAAAAAAA'}}})).status,400,'only https push services');
+    const sub=await(await api('push_subscribe',{subscription:{endpoint:'https://web.push.apple.com/abc',keys:{p256dh:ecdh.getPublicKey('base64url'),auth:'AAAAAAAAAAAAAAAAAAAAAA'}}})).json();
+    assert.equal(sub.data.devices,1);
+    const boot=await get('bootstrap');
+    assert.deepEqual(boot.settings.push,{devices:1});
+    assert.equal(boot.settings.reminders.on,true);
+    assert.ok(!JSON.stringify(boot).includes('PRIVATE KEY'),'the private key stays on the server');
+    const rem=await(await api('reminders',{on:true,morning:'06:45',evening:'25:00'})).json();
+    assert.deepEqual([rem.data.morning,rem.data.evening],['06:45','21:00']);
+    await api('push_off',{});
+    assert.deepEqual((await get('bootstrap')).settings.push,{devices:0});
+    await archiveAll([work,water,books]);
+  });
   await t.test('wallet, rewards, memory, junk days and net worth',async()=>{
     assert.equal((await get('wallet')).season_start,'2027-01-01','the season starts with 2027');
     assert.equal((await api('season',{season_start:'2026-11-09'})).status,200);

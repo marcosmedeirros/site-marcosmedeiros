@@ -3,6 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/server/legacy.php';
 require_once __DIR__ . '/server/statement.php';
 require_once __DIR__ . '/server/chat.php';
+require_once __DIR__ . '/server/push.php';
+require_once __DIR__ . '/server/extras.php';
 cv_headers();
 try {
     cv_session();
@@ -50,6 +52,13 @@ try {
     elseif ($action === 'brief') $data = cv_brief($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null);
     elseif ($action === 'junk') $data = cv_junk_days($uid,cv_day($_GET['from'] ?? ''),cv_day($_GET['to'] ?? ''));
     elseif ($action === 'migrate' && $post) $data = cv_migrate_legacy($uid);
+    elseif ($action === 'vacation' && $post) $data = cv_vacation($uid, $input);
+    elseif ($action === 'budgets' && $post) $data = cv_budgets($uid, $input);
+    elseif ($action === 'push_key') $data = ['key' => cv_push_keys($uid)['public']];
+    elseif ($action === 'push_subscribe' && $post) $data = cv_push_subscribe($uid, $input);
+    elseif ($action === 'push_off' && $post) { $s = cv_settings($uid); $s['push']['subs'] = []; $s['reminders'] = cv_reminders($s['reminders'] ?? [], false); cv_save_settings($uid, $s); $data = ['devices' => 0]; }
+    elseif ($action === 'reminders' && $post) { $s = cv_settings($uid); $s['reminders'] = cv_reminders(['on' => !empty($input['on'])] + $input + ($s['reminders'] ?? [])); cv_save_settings($uid, $s); $data = cv_reminders($s['reminders']); }
+    elseif ($action === 'push_test' && $post) $data = cv_push_send($uid, ['title' => 'Controle Vida', 'body' => 'Lembretes ligados. É assim que eles vão chegar.', 'url' => '/controlevida/', 'tag' => 'test']);
     elseif ($action === 'settings' && $post) {
         $data = cv_settings($uid);
         $data['initial_balance_cents'] = cv_int($input['initial_balance_cents'] ?? 0,-99999999999,99999999999);
