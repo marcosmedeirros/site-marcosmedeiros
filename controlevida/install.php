@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $labels = ['fin_transactions' => 'lançamentos', 'finances' => 'lançamentos antigos', 'tasks' => 'tarefas', 'activities' => 'atividades', 'habits' => 'hábitos', 'routine_items' => 'itens de rotina', 'events' => 'eventos', 'workout_plan' => 'treinos da semana', 'workouts' => 'treinos', 'runs' => 'corridas', 'food_logs' => 'refeições', 'daily_notes' => 'notas', 'goals' => 'metas', 'life_rules' => 'regras pessoais'];
 ?>
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex,nofollow"><title>Instalação | Controle Vida</title><link rel="icon" href="/assets/icons/icon-48.png"><link rel="stylesheet" href="assets/app.css?v=<?=filemtime(__DIR__ . '/assets/app.css')?>"></head>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex,nofollow"><title>Instalação | Controle Vida</title><link rel="icon" href="/controlevida/assets/icons/icon-48.png"><link rel="stylesheet" href="assets/app.css?v=<?=filemtime(__DIR__ . '/assets/app.css')?>"></head>
 <body class="login-page"><main class="login-box install-box"><div class="brand-mark">CV</div><p class="eyebrow">CONTROLE VIDA</p>
 <?php if ($done): ?>
 <h1>Tudo pronto</h1>

@@ -137,7 +137,7 @@ const pager = (label,prev,next,reset='') => `<div class="pager">${iconButton('ch
 
 function head(title,sub='',action='') {
   const w=weekTotals(S.today);
-  return `<header class="top"><div class="top-title">${sub?`<p>${esc(sub)}</p>`:''}<h1>${title}</h1></div><div class="top-side">${action}${w.possible?`<button type="button" class="hud ${w.earned>=w.target?'hit':''}" id="hud" data-go="you:loja" aria-label="${w.earned} de ${w.target} pontos nesta semana. Abrir recompensas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="9.5" pathLength="100" stroke-dasharray="${(clamp(w.earned/w.target)*100).toFixed(1)} 100" transform="rotate(-90 12 12)"/></svg><b>${num(w.earned)}</b></button>`:''}<button type="button" class="avatar" data-view="you" aria-label="Você: metas, recompensas e ajustes"><img src="/assets/icons/icon-192.png" alt="" width="38" height="38"></button></div></header>`;
+  return `<header class="top"><div class="top-title">${sub?`<p>${esc(sub)}</p>`:''}<h1>${title}</h1></div><div class="top-side">${action}${w.possible?`<button type="button" class="hud ${w.earned>=w.target?'hit':''}" id="hud" data-go="you:loja" aria-label="${w.earned} de ${w.target} pontos nesta semana. Abrir recompensas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="9.5" pathLength="100" stroke-dasharray="${(clamp(w.earned/w.target)*100).toFixed(1)} 100" transform="rotate(-90 12 12)"/></svg><b>${num(w.earned)}</b></button>`:''}<button type="button" class="avatar" data-view="you" aria-label="Você: metas, recompensas e ajustes"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="38" height="38"></button></div></header>`;
 }
 const backHead = (title,sub,to,action='') => `<header class="top"><button type="button" class="icon-button back" data-go="${to}" aria-label="Voltar">${icon('chevron-left')}</button><div class="top-title">${sub?`<p>${esc(sub)}</p>`:''}<h1>${title}</h1></div><div class="top-side">${action}</div></header>`;
 
@@ -366,7 +366,7 @@ function youView() {
   const list=[['progresso','Progresso'],['metas','Metas'],['loja','Recompensas'],['notas','Notas'],['memoria','Memória']], needs=['progresso','metas'].includes(S.youTab);
   const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,notas:notasTab,memoria:memoriaTab}[S.youTab]();
   const links=`${iconButton('sticky-note','Quadro','data-view="miro"')}${iconButton('history','Histórico','data-view="history"')}${iconButton('settings-2','Ajustes','data-view="settings"')}`;
-  return `<header class="top you-top"><img src="/assets/icons/icon-192.png" alt="" width="56" height="56"><div class="top-title"><h1>${esc(S.user.name)}</h1><p>${num(S.wallet?.balance||0)} pontos</p></div><div class="top-side">${links}</div></header>${tabs('you-tab',S.youTab,list)}${body}`;
+  return `<header class="top you-top"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="56" height="56"><div class="top-title"><h1>${esc(S.user.name)}</h1><p>${num(S.wallet?.balance||0)} pontos</p></div><div class="top-side">${links}</div></header>${tabs('you-tab',S.youTab,list)}${body}`;
 }
 
 /* ---- Telas de apoio ---- */
