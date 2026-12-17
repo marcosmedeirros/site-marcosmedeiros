@@ -19,6 +19,8 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
   // A stand-in for the Claude API: first it asks to save a memory, then it answers.
   const fakeCalls=[];
   const fake=createHttpServer((req,res)=>{let body='';req.on('data',d=>body+=d);req.on('end',()=>{
+    // Conferência da chave ao salvar: GET /v1/models. Chave com "bad" é recusada.
+    if(req.url.startsWith('/v1/models')){const bad=String(req.headers.authorization||'').includes('bad');res.writeHead(bad?401:200,{'Content-Type':'application/json'});res.end(JSON.stringify(bad?{type:'error',error:{type:'authentication_error',message:'invalid x-api-key'}}:{data:[],has_more:false,first_id:null,last_id:null}));return;}
     fakeCalls.push({headers:req.headers,body:JSON.parse(body||'{}')});
     const usage={input_tokens:1000,output_tokens:50,cache_read_input_tokens:900,cache_creation_input_tokens:100};
     const first=fakeCalls.length%2===1;
@@ -531,10 +533,14 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal(res.status,409);assert.match((await res.json()).error,/chave da API/);
     assert.equal((await api('assistant',{api_key:'not-a-key'})).status,400);
     const key='sk-ant-test-'+'x'.repeat(30);
-    assert.equal((await api('assistant',{api_key:key})).status,200);
+    assert.match((await(await api('assistant',{api_key:'sk-ant-bad-'+'x'.repeat(30)})).json()).error,/recusou/);
+    assert.match((await(await api('assistant',{api_key:'minha chave'})).json()).error,/Não encontrei/);
+    // Colado com espaço, quebra de linha, aspas e caractere invisível: a chave é achada e limpa.
+    assert.equal((await api('assistant',{api_key:` "${key.slice(0,15)}​${key.slice(15)}"\n`})).status,200);
     let boot=await(await api('bootstrap')).text();
     assert.ok(!boot.includes(key),'the key never comes back to the browser');
     assert.equal(JSON.parse(boot).data.settings.assistant.configurado,true);
+    assert.ok(!(await(await api('export')).text()).includes(key),'nor leaves inside a backup file');
     res=await api('chat_send',{text:'Lembra que eu não como salada'});
     const out=(await res.json()).data;
     assert.equal(out.reply,'Anotado! Não vou mais sugerir salada.');

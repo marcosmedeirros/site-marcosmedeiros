@@ -20,6 +20,22 @@ function cv_chat_client(string $user): \Anthropic\Client {
     return new \Anthropic\Client(apiKey: $key, baseUrl: $base, requestOptions: ['timeout' => 120]);
 }
 
+// Limpa o que veio colado (espaços, quebras, aspas, caracteres invisíveis), acha a chave
+// e confirma com a Anthropic antes de guardar, para o erro aparecer em Ajustes e não no chat.
+function cv_assistant_key(string $raw): string {
+    $clean = preg_replace('/[\s\x{200B}-\x{200D}\x{2060}\x{FEFF}"\'`“”‘’]+/u', '', $raw) ?? '';
+    if (!preg_match('/sk-ant-[A-Za-z0-9_\-]{20,}/', $clean, $m)) cv_fail('Não encontrei uma chave da API do Claude no que foi colado. Ela começa com sk-ant- e fica em console.anthropic.com → API Keys.');
+    $key = $m[0];
+    if (PHP_VERSION_ID < 80100) return $key;
+    require_once dirname(__DIR__) . '/vendor/autoload.php';
+    $client = new \Anthropic\Client(apiKey: $key, baseUrl: getenv('CV_ANTHROPIC_BASE_URL') ?: null, requestOptions: ['timeout' => 20, 'maxRetries' => 0]);
+    try { $client->models->list(limit: 1); }
+    catch (\Anthropic\Core\Exceptions\AuthenticationException) { cv_fail('A Anthropic recusou essa chave. Confira se copiou ela inteira, ou crie outra em console.anthropic.com → API Keys.'); }
+    catch (\Anthropic\Core\Exceptions\PermissionDeniedException) { cv_fail('Essa chave existe, mas não tem permissão para usar a API.'); }
+    catch (\Throwable) { /* Sem conexão para conferir agora: guarda e o chat mostra o erro, se houver. */ }
+    return $key;
+}
+
 function cv_chat_rules(string $name): string {
     return <<<TXT
 Você é o assistente pessoal de {$name}, dentro do Controle Vida, o app em que ele organiza a vida: tarefas, agenda, hábitos, treinos, alimentação, finanças, metas, notas, pontos e recompensas. Você é ao mesmo tempo secretário, personal trainer e nutricionista, e fala português do Brasil, como um amigo próximo: direto, caloroso, sem sermão.

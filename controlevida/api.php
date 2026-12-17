@@ -39,7 +39,7 @@ try {
     elseif ($action === 'chat_usage') $data = cv_chat_usage($uid);
     elseif ($action === 'assistant' && $post) {
         $data = cv_settings($uid); $a = $data['assistant'] ?? [];
-        if (array_key_exists('api_key', $input)) { $k = cv_text($input['api_key'], 300); if ($k !== '' && !preg_match('/^sk-ant-[A-Za-z0-9_\-]{20,}$/', $k)) cv_fail('Isto não parece uma chave da API do Claude.'); if ($k === '') unset($a['api_key']); else $a['api_key'] = $k; cv_audit($uid, 'assistant.key', '', 'web'); }
+        if (array_key_exists('api_key', $input)) { $k = cv_text($input['api_key'], 400); if ($k !== '') $k = cv_assistant_key($k); if ($k === '') unset($a['api_key']); else $a['api_key'] = $k; cv_audit($uid, 'assistant.key', '', 'web'); }
         if (array_key_exists('chat_only', $input)) { if (!is_bool($input['chat_only'])) cv_fail('Informe chat_only como verdadeiro ou falso.'); $a['chat_only'] = $input['chat_only']; }
         $data['assistant'] = $a; cv_save_settings($uid, $data);
     }
@@ -69,7 +69,7 @@ try {
     elseif ($action === 'connections') $data = cv_query('SELECT id,name,scope,created_at,expires_at FROM cv_tokens WHERE user_id=? ORDER BY created_at DESC',[$uid])->fetchAll();
     elseif ($action === 'revoke' && $post) { cv_query('DELETE FROM cv_tokens WHERE id=? AND user_id=?',[cv_text($input['id'] ?? '',40),$uid]); $data = ['revoked'=>true]; }
     elseif ($action === 'audit') $data = cv_query('SELECT action,source,happened_at FROM cv_audit WHERE user_id=? ORDER BY happened_at DESC LIMIT 50',[$uid])->fetchAll();
-    elseif ($action === 'export') $data = ['format'=>'controlevida-backup-v1','exported_at'=>cv_now(),'records'=>cv_list($uid,['archived'=>true]),'settings'=>cv_settings($uid)];
+    elseif ($action === 'export') $data = ['format'=>'controlevida-backup-v1','exported_at'=>cv_now(),'records'=>cv_list($uid,['archived'=>true]),'settings'=>cv_settings_safe(cv_settings($uid))];
     else cv_fail('Ação não encontrada.',404);
     cv_json(['ok'=>true,'data'=>is_array($data) && isset($data['categories']) ? cv_settings_safe($data) : $data]);
 } catch (DomainException $e) { cv_json(['ok'=>false,'error'=>$e->getMessage()],$e->getCode() ?: 400); }
