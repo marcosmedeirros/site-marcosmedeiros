@@ -205,6 +205,8 @@ function cv_settings_safe(array $data): array {
         $data['strava'] = ['client_id' => $s['client_id'] ?? '', 'configurado' => !empty($s['client_secret']),
             'conectado' => !empty($s['refresh_token']), 'atleta' => $s['atleta'] ?? '', 'last_sync' => $s['last_sync'] ?? 0];
     }
+    // The API key never goes back to the browser; the screen only learns that one is set.
+    if (isset($data['assistant'])) $data['assistant'] = ['configurado' => !empty($data['assistant']['api_key']), 'chat_only' => !empty($data['assistant']['chat_only'])];
     return $data;
 }
 

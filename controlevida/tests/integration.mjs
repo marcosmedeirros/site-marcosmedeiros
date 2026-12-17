@@ -5,6 +5,7 @@ import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createServer} from 'node:net';
+import {createServer as createHttpServer} from 'node:http';
 import {randomBytes,createHash} from 'node:crypto';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -15,12 +16,23 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
   const listener=createServer();await new Promise(resolve=>listener.listen(0,'127.0.0.1',resolve));const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
   const origin=`http://127.0.0.1:${port}`,base=origin+'/controlevida';
   const password=randomBytes(20).toString('hex');
-  const env={...process.env,CV_CONFIG:path.join(temp,'config.php'),CV_DATA_DIR:path.join(temp,'data'),CV_URL:base,CV_ADMIN_EMAIL:'test@example.com',CV_ADMIN_NAME:'Marcos Teste Medeiros',CV_ADMIN_PASSWORD:password};
+  // A stand-in for the Claude API: first it asks to save a memory, then it answers.
+  const fakeCalls=[];
+  const fake=createHttpServer((req,res)=>{let body='';req.on('data',d=>body+=d);req.on('end',()=>{
+    fakeCalls.push({headers:req.headers,body:JSON.parse(body||'{}')});
+    const usage={input_tokens:1000,output_tokens:50,cache_read_input_tokens:900,cache_creation_input_tokens:100};
+    const first=fakeCalls.length%2===1;
+    const content=first?[{type:'thinking',thinking:'',signature:'sig-1'},{type:'tool_use',id:'tu_1',name:'salvar_registro',input:{kind:'memory',title:'Não come salada',day:'',details:{}}}]:[{type:'text',text:'Anotado! Não vou mais sugerir salada.'}];
+    res.writeHead(200,{'Content-Type':'application/json'});
+    res.end(JSON.stringify({id:'msg_'+fakeCalls.length,type:'message',role:'assistant',model:'claude-opus-5-5',content,stop_reason:first?'tool_use':'end_turn',stop_sequence:null,usage}));
+  });});
+  await new Promise(resolve=>fake.listen(0,'127.0.0.1',resolve));
+  const env={...process.env,CV_ANTHROPIC_BASE_URL:`http://127.0.0.1:${fake.address().port}`,CV_CONFIG:path.join(temp,'config.php'),CV_DATA_DIR:path.join(temp,'data'),CV_URL:base,CV_ADMIN_EMAIL:'test@example.com',CV_ADMIN_NAME:'Marcos Teste Medeiros',CV_ADMIN_PASSWORD:password};
   const setup=spawnSync(php,['scripts/setup.php'],{env,encoding:'utf8'});assert.equal(setup.status,0,setup.stderr);
   // Tests run from controlevida/; the document root is the site root, one level up.
   const server=spawn(php,['-S',`127.0.0.1:${port}`,'-t','..','scripts/router.php'],{env,stdio:['ignore','ignore','pipe'],windowsHide:true});
   let serverLog='';server.stderr.on('data',d=>serverLog+=d);
-  t.after(async()=>{server.kill();await new Promise(resolve=>server.once('exit',resolve));await rm(temp,{recursive:true,force:true});});
+  t.after(async()=>{fake.close();server.kill();await new Promise(resolve=>server.once('exit',resolve));await rm(temp,{recursive:true,force:true});});
   let ready=false;for(let i=0;i<60;i++){try{const r=await fetch(base+'/api.php?action=session');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
   assert.ok(ready,serverLog);
   let cookie='',csrf='',lastSetCookie='';
@@ -36,7 +48,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
   assert.doesNotMatch(lastSetCookie,/expires=/i,'a plain sign-in ends with the browser session');
   await t.test('cookie and private response policy',async()=>{
     res=await api('bootstrap');assert.match(res.headers.get('cache-control'),/no-store/);assert.equal((await res.json()).data.records.length,0);
-    for(const hidden of ['/.private/config.php','/.private/chave-instalacao.txt','/server/core.php','/server/install-key.php','/scripts/setup.php','/tests/integration.mjs','/docs/deploy.md','/package.json','/README.md','/.gitignore','/.htaccess'])assert.equal((await fetch(base+hidden)).status,404,hidden);
+    for(const hidden of ['/.private/config.php','/.private/chave-instalacao.txt','/server/core.php','/server/install-key.php','/scripts/setup.php','/tests/integration.mjs','/docs/deploy.md','/package.json','/README.md','/vendor/autoload.php','/composer.json','/composer.lock','/.gitignore','/.htaccess'])assert.equal((await fetch(base+hidden)).status,404,hidden);
     assert.equal((await fetch(base+'/install.php')).status,404,'the installer vanishes once configured');
     res=await fetch(origin+'/');assert.equal(res.status,200);assert.match(await res.text(),/<html lang="pt-BR"/,'the portfolio keeps answering at the site root');
   });
@@ -289,7 +301,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     const client=new Client({name:'controlevida-test',version:'1.0.0'});
     const transport=new StreamableHTTPClientTransport(new URL(base+'/mcp.php'),{requestInit:{headers:{Authorization:`Bearer ${access}`}}});
     await client.connect(transport);
-    const tools=await client.listTools();assert.equal(tools.tools.length,12);
+    const tools=await client.listTools();assert.equal(tools.tools.length,14);
     assert.ok(['resumo_do_dia','mudar_dia','consultar_carteira','trocar_recompensa','consultar_patrimonio','buscar_conversas'].every(n=>tools.tools.some(x=>x.name===n)),'the new assistant tools are listed');
     const found=await client.callTool({name:'buscar_conversas',arguments:{q:'salada'}});assert.equal(found.isError,undefined);assert.deepEqual(JSON.parse(found.content[0].text),[],'the chat history starts empty and its table appears on first use');
     const details=tools.tools.find(x=>x.name==='salvar_registro').inputSchema.properties.details.properties;
@@ -486,6 +498,71 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.deepEqual([nw.latest.cash_cents,nw.latest.invested_cents,nw.latest.total_cents],[335000,1200000,1535000]);
     await api('season',{season_start:'2027-01-01'});
     await archiveAll([habit,pizza,fact,meal,snap]);
+  });  await t.test('the game layer: a 60-day challenge counts kept days, goals have milestones and a pace',async()=>{
+    let water=(await(await api('save',{kind:'habit',title:'Água 2L',day:'2026-11-01',details:{recurrence:'daily',area:'corpo'}})).json()).data;
+    let read=(await(await api('save',{kind:'habit',title:'Ler',day:'2026-11-01',details:{recurrence:'daily',area:'mente'}})).json()).data;
+    assert.equal((await api('save',{kind:'habit',title:'X',day:'',details:{area:'lua'}})).status,400);
+    for(const day of ['2026-11-10','2026-11-11','2026-11-12'])water=(await(await api('mark',{id:water.id,revision:water.revision,day,done:true})).json()).data;
+    for(const day of ['2026-11-10','2026-11-12'])read=(await(await api('mark',{id:read.id,revision:read.revision,day,done:true})).json()).data;
+    assert.equal((await api('challenge',{start:'2026-11-10',days:60,habit_ids:['nope']})).status,400);
+    assert.equal((await api('challenge',{start:'2026-11-10',days:60,habit_ids:[water.id,read.id]})).status,200);
+    let goal=(await(await api('save',{kind:'goal',title:'Correr 10 km',day:'2026-12-31',details:{milestones:[{title:'5 km',day:'2026-11-30',done:true},{title:'7 km',day:'2026-12-15'},{title:'10 km',day:'2026-12-31'}],habit_ids:[water.id]}})).json()).data;
+    assert.equal(goal.details.milestones[1].done,false);
+    goal=(await(await api('save',{id:goal.id,revision:goal.revision,kind:'goal',title:'Correr 10 km!',day:'2026-12-31',details:{}})).json()).data;
+    assert.equal(goal.details.milestones.length,3,'editing in the form keeps the milestones');
+    const g=await get('game&day=2026-11-12');
+    assert.equal(g.challenge.kept,2,'kept days, not a streak: the 11th missed reading and broke nothing');
+    assert.deepEqual(g.challenge.grid.slice(0,4).map(x=>x.ratio),[1,0.5,1,null]);
+    assert.equal(g.challenge.end,'2027-01-08');
+    assert.equal(g.map.length,60);assert.equal(g.map.at(-1).day,'2026-11-12');
+    assert.deepEqual(g.habits.find(h=>h.id===read.id).days.slice(-3),[1,0,1]);
+    assert.ok(g.areas.some(a=>a.area==='mente'&&a.ratio!==null));
+    assert.equal(g.week_pattern.length,7);
+    const mine=g.goals.find(x=>x.id===goal.id);
+    assert.deepEqual([mine.current,mine.milestones_done,mine.days_left,mine.linked[0].id],[1,1,49,water.id]);
+    assert.ok(['adiantado','no_caminho','atrasado'].includes(mine.status));
+    assert.equal(typeof g.junk.clean_streak,'number');
+    await archiveAll([water,read,goal]);
+  });
+  await t.test('the in-app chat talks to Claude with the hub tools and remembers the day',async()=>{
+    const modern=Number(spawnSync(php,['-r','echo PHP_VERSION_ID;'],{encoding:'utf8'}).stdout)>=80100;
+    let res=await api('chat_send',{text:'Oi'});
+    if(!modern){assert.equal(res.status,503,'on an old PHP the chat says what to upgrade');return;}
+    assert.equal(res.status,409);assert.match((await res.json()).error,/chave da API/);
+    assert.equal((await api('assistant',{api_key:'not-a-key'})).status,400);
+    const key='sk-ant-test-'+'x'.repeat(30);
+    assert.equal((await api('assistant',{api_key:key})).status,200);
+    let boot=await(await api('bootstrap')).text();
+    assert.ok(!boot.includes(key),'the key never comes back to the browser');
+    assert.equal(JSON.parse(boot).data.settings.assistant.configurado,true);
+    res=await api('chat_send',{text:'Lembra que eu não como salada'});
+    const out=(await res.json()).data;
+    assert.equal(out.reply,'Anotado! Não vou mais sugerir salada.');
+    assert.deepEqual(out.changed,['salvar_registro']);
+    assert.deepEqual([out.usage.calls,out.usage.input,out.usage.cache_read],[2,2000,1800]);
+    const memory=(await get('list')).filter(r=>r.kind==='memory');
+    assert.ok(memory.some(m=>m.title==='Não come salada'),'the tool really ran against the hub');
+    const [one,two]=fakeCalls.slice(-2);
+    assert.equal(one.headers.authorization,`Bearer ${key}`,'the key stored in Ajustes is the one sent');
+    assert.match(one.headers['anthropic-beta'],/server-side-fallback-2026-07-01/);
+    assert.deepEqual([one.body.model,one.body.fallbacks,one.body.thinking.type,one.body.output_config.effort,one.body.cache_control.type],['claude-opus-5-5','default','adaptive','medium','ephemeral']);
+    assert.match(one.body.system[1].text,/Resumo do dia/);
+    assert.ok(one.body.tools.some(x=>x.name==='mudar_dia')&&!one.body.tools.some(x=>x.name==='consultar_painel'));
+    const lastUser=two.body.messages.at(-1),lastAssistant=two.body.messages.at(-2);
+    assert.equal(lastUser.content[0].tool_use_id,'tu_1');
+    assert.equal(lastAssistant.content[0].signature,'sig-1','thinking goes back untouched');
+    const history=await get('chat_history');
+    assert.deepEqual(history.slice(-2).map(m=>m.role),['user','assistant']);
+    // A second message the same day replays the day so far, append-only.
+    await api('chat_send',{text:'E hoje?'});
+    const third=fakeCalls.at(-2);
+    assert.equal(third.body.system[1].text,one.body.system[1].text,'the day context is written once and stays the same');
+    assert.equal(third.body.messages[0].content[0].text,'Lembra que eu não como salada');
+    const usage=await get('chat_usage');assert.equal(usage.at(-1).turns,2);
+    assert.equal((await api('assistant',{chat_only:true})).status,200);
+    assert.equal((await get('bootstrap')).settings.assistant.chat_only,true);
+    await api('assistant',{api_key:'',chat_only:false});
+    await archiveAll((await get('list')).filter(r=>r.kind==='memory'));
   });  await t.test('web installer is key-protected, one-time, and leaves nothing behind on failure',async()=>{
     const temp2=await mkdtemp(path.join(tmpdir(),'controlevida-install-'));
     const l2=createServer();await new Promise(resolve=>l2.listen(0,'127.0.0.1',resolve));const port2=l2.address().port;await new Promise(resolve=>l2.close(resolve));

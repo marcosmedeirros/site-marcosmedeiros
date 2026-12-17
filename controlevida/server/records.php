@@ -7,6 +7,8 @@ const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','
 const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','memory','reward','snapshot'];
 // Pontos por item cumprido. Tudo nasce normal.
 const CV_WEIGHTS = ['leve' => 5, 'normal' => 10, 'pesado' => 20];
+// Áreas da vida. Tarefas usam pessoal, casa e trabalho; hábitos e treinos, qualquer uma.
+const CV_LIFE_AREAS = ['corpo','mente','pessoal','casa','dinheiro','trabalho'];
 const CV_CARD_COLORS = ['amarelo','azul','verde','rosa','branco'];
 
 function cv_text($value, int $max = 1000): string {
@@ -70,8 +72,17 @@ function cv_details(string $kind, array $d, array $old = []): array {
     // Meta do ano vive o ano todo; objetivo nasce a qualquer hora, com prazo.
     if ($kind === 'goal') {
         $out['scope'] = cv_enum($d['scope'] ?? ($old['scope'] ?? 'objetivo'), ['ano','objetivo']);
+        // Marcos: passos com prazo. Hábitos ligados: o ritmo deles diz se a meta está no caminho.
+        $ms = $d['milestones'] ?? ($old['milestones'] ?? []);
+        if (!is_array($ms) || count($ms) > 20) cv_fail('Informe até 20 marcos.');
+        $out['milestones'] = array_map(fn($m) => is_array($m) ? ['title' => cv_text($m['title'] ?? '', 120) ?: cv_fail('Marco sem nome.'), 'day' => cv_day($m['day'] ?? '', true), 'done' => ($m['done'] ?? false) === true] : cv_fail('Marco inválido.'), array_values($ms));
+        $links = $d['habit_ids'] ?? ($old['habit_ids'] ?? []);
+        if (!is_array($links) || count($links) > 10) cv_fail('Ligue até 10 hábitos.');
+        $out['habit_ids'] = array_values(array_unique(array_map(fn($v) => cv_text($v, 40), $links)));
         if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
     }
+    // Área da vida de um hábito ou treino, para o painel das áreas.
+    if ($kind === 'habit' || $kind === 'workout') $out['area'] = cv_enum($d['area'] ?? ($old['area'] ?? ($kind === 'workout' ? 'corpo' : 'pessoal')), CV_LIFE_AREAS);
     if ($kind === 'task') $out += ['area' => cv_enum($d['area'] ?? 'pessoal',['pessoal','casa','trabalho']), 'priority' => cv_enum($d['priority'] ?? 'normal',['baixa','normal','alta'])];
     if (in_array($kind,['event','meal','workout','habit','task'],true)) {
         $time = cv_text($d['time'] ?? '',5);

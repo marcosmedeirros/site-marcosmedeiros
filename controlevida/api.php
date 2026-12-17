@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/server/legacy.php';
 require_once __DIR__ . '/server/statement.php';
-require_once __DIR__ . '/server/tools.php';
+require_once __DIR__ . '/server/chat.php';
 cv_headers();
 try {
     cv_session();
@@ -34,6 +34,17 @@ try {
     elseif ($action === 'reschedule' && $post) $data = cv_reschedule($uid,$input);
     elseif ($action === 'redeem' && $post) $data = cv_redeem($uid,$input);
     elseif ($action === 'season' && $post) { $data = cv_settings($uid); $data['season_start'] = cv_day($input['season_start'] ?? ''); cv_save_settings($uid,$data); $data = ['season_start'=>$data['season_start']]; }
+    elseif ($action === 'chat_send' && $post) { cv_limit('chat:' . $uid, 40, 600); $data = cv_chat_send($uid, $input['text'] ?? ''); }
+    elseif ($action === 'chat_history') $data = cv_chat_history($uid);
+    elseif ($action === 'chat_usage') $data = cv_chat_usage($uid);
+    elseif ($action === 'assistant' && $post) {
+        $data = cv_settings($uid); $a = $data['assistant'] ?? [];
+        if (array_key_exists('api_key', $input)) { $k = cv_text($input['api_key'], 300); if ($k !== '' && !preg_match('/^sk-ant-[A-Za-z0-9_\-]{20,}$/', $k)) cv_fail('Isto não parece uma chave da API do Claude.'); if ($k === '') unset($a['api_key']); else $a['api_key'] = $k; cv_audit($uid, 'assistant.key', '', 'web'); }
+        if (array_key_exists('chat_only', $input)) { if (!is_bool($input['chat_only'])) cv_fail('Informe chat_only como verdadeiro ou falso.'); $a['chat_only'] = $input['chat_only']; }
+        $data['assistant'] = $a; cv_save_settings($uid, $data);
+    }
+    elseif ($action === 'game') $data = cv_game($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null);
+    elseif ($action === 'challenge' && $post) $data = cv_set_challenge($uid,$input);
     elseif ($action === 'wallet') $data = cv_wallet($uid);
     elseif ($action === 'networth') $data = cv_networth($uid);
     elseif ($action === 'brief') $data = cv_brief($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null);

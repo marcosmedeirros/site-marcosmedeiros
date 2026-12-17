@@ -202,3 +202,96 @@ function cv_goals_split(array $records, string $year): array {
     usort($out['objectives'], fn($a, $b) => strcmp($a['day'] ?: '9999', $b['day'] ?: '9999'));
     return $out;
 }
+
+// ---- Camada de jogo. Tudo sai do que já foi marcado; nada zera de forma punitiva.
+
+// Um dia de um conjunto de itens: [possível, ganho].
+function cv_day_ratio(array $items, string $day): array {
+    $p = 0; $e = 0;
+    foreach ($items as $r) { [$rp, $re] = cv_score_day($r, $day); $p += $rp; $e += $re; }
+    return [$p, $e];
+}
+
+// Desafio: dias cumpridos (não seguidos) num período, com os hábitos escolhidos.
+// Um dia conta quando tudo o que caía nele foi feito; dia sem nada devido não conta.
+function cv_challenge(array $records, array $c, string $today): array {
+    $ids = array_flip($c['habit_ids'] ?? []);
+    $items = array_values(array_filter($records, fn($r) => isset($ids[$r['id']])));
+    $grid = []; $kept = 0; $length = (int)$c['days'];
+    for ($i = 0; $i < $length; $i++) {
+        $day = date('Y-m-d', strtotime($c['start'] . " +$i days"));
+        if ($day > $today) { $grid[] = ['day' => $day, 'ratio' => null]; continue; }
+        [$p, $e] = cv_day_ratio($items, $day);
+        $ratio = $p ? round($e / $p, 2) : null;
+        if ($p && $e >= $p) $kept++;
+        $grid[] = ['day' => $day, 'ratio' => $ratio];
+    }
+    $end = date('Y-m-d', strtotime($c['start'] . ' +' . ($length - 1) . ' days'));
+    return ['title' => $c['title'], 'start' => $c['start'], 'end' => $end, 'days' => $length, 'kept' => $kept, 'habit_ids' => array_keys($ids), 'grid' => $grid, 'finished' => $end < $today];
+}
+
+function cv_set_challenge(string $user, array $input): array {
+    $start = cv_day($input['start'] ?? '');
+    $days = cv_int($input['days'] ?? 60, 7, 365);
+    $ids = $input['habit_ids'] ?? [];
+    if (!is_array($ids) || !$ids || count($ids) > 15) cv_fail('Escolha de 1 a 15 hábitos.');
+    $known = array_column(cv_list($user), 'id');
+    foreach ($ids as $id) if (!in_array($id, $known, true)) cv_fail('Hábito não encontrado.');
+    $settings = cv_settings($user);
+    $settings['challenge'] = ['title' => cv_text($input['title'] ?? 'Desafio de ' . $days . ' dias', 80), 'start' => $start, 'days' => $days, 'habit_ids' => array_values(array_unique($ids))];
+    cv_save_settings($user, $settings);
+    cv_audit($user, 'challenge.set', '', 'web');
+    return $settings['challenge'];
+}
+
+// Tudo que o redesign precisa para a camada de jogo, numa resposta.
+function cv_game(string $user, ?string $day = null): array {
+    $day = cv_day($day ?? date('Y-m-d'));
+    $all = cv_list($user);
+    $items = array_values(array_filter($all, 'cv_scores_on'));
+    $byId = array_column($all, null, 'id');
+    $range = fn(int $n) => array_map(fn($i) => date('Y-m-d', strtotime("$day -$i days")), range($n - 1, 0));
+
+    // Mapa de dias: os últimos 60, um quadrado por dia, mais forte quanto mais foi feito.
+    $map = array_map(function ($d) use ($items) { [$p, $e] = cv_day_ratio($items, $d); return ['day' => $d, 'ratio' => $p ? round($e / $p, 2) : null]; }, $range(60));
+
+    // Mapa por hábito.
+    $habits = [];
+    foreach ($items as $r) if ($r['kind'] === 'habit') $habits[] = ['id' => $r['id'], 'title' => $r['title'], 'area' => $r['details']['area'] ?? 'pessoal', 'days' => array_map(fn($d) => cv_due($r, $d) ? (cv_done($r, $d) ? 1 : 0) : null, $range(60))];
+
+    // Áreas da vida: ritmo dos últimos 30 dias. Ritmo recente, não nota.
+    $areas = [];
+    foreach (CV_LIFE_AREAS as $a) $areas[$a] = ['area' => $a, 'possible' => 0, 'earned' => 0];
+    foreach ($range(30) as $d) foreach ($items as $r) {
+        $a = $r['details']['area'] ?? ($r['kind'] === 'workout' ? 'corpo' : 'pessoal');
+        [$p, $e] = cv_score_day($r, $d); $areas[$a]['possible'] += $p; $areas[$a]['earned'] += $e;
+    }
+    $areas = array_values(array_map(fn($x) => $x + ['ratio' => $x['possible'] ? round($x['earned'] / $x['possible'], 2) : null], array_filter($areas, fn($x) => $x['possible'] > 0)));
+
+    // Padrão da semana: de segunda a domingo, nas últimas 8 semanas.
+    $week = array_fill(1, 7, [0, 0]);
+    foreach ($range(56) as $d) { [$p, $e] = cv_day_ratio($items, $d); $n = (int)date('N', strtotime($d)); $week[$n][0] += $p; $week[$n][1] += $e; }
+    $pattern = []; foreach ($week as $n => [$p, $e]) $pattern[] = ['weekday' => $n, 'ratio' => $p ? round($e / $p, 2) : null];
+
+    // Metas com marcos e com o ritmo dos hábitos ligados nos últimos 14 dias.
+    $goals = [];
+    foreach ($all as $r) if ($r['kind'] === 'goal' && $r['status'] !== 'done') {
+        $ms = $r['details']['milestones'] ?? [];
+        $linked = array_values(array_filter(array_map(fn($id) => $byId[$id] ?? null, $r['details']['habit_ids'] ?? [])));
+        $p = 0; $e = 0; foreach ($range(14) as $d) { [$rp, $re] = cv_day_ratio($linked, $d); $p += $rp; $e += $re; }
+        $pace = $p ? round($e / $p, 2) : null;
+        $current = null; foreach ($ms as $i => $m) if (!$m['done']) { $current = $i; break; }
+        $goals[] = ['id' => $r['id'], 'title' => $r['title'], 'scope' => $r['details']['scope'] ?? 'objetivo', 'day' => $r['day'],
+            'milestones' => $ms, 'current' => $current, 'milestones_done' => count(array_filter($ms, fn($m) => $m['done'])),
+            'days_left' => $r['day'] ? (int)round((strtotime($r['day']) - strtotime($day)) / 86400) : null,
+            'linked' => array_map(fn($h) => ['id' => $h['id'], 'title' => $h['title']], $linked),
+            'pace' => $pace, 'status' => $pace === null ? null : ($pace >= 0.85 ? 'adiantado' : ($pace >= CV_SCORE_TARGET ? 'no_caminho' : 'atrasado'))];
+    }
+
+    $settings = cv_settings($user);
+    $challenge = isset($settings['challenge']) ? cv_challenge($all, $settings['challenge'], $day) : null;
+    $junkFrom = date('Y-m-d', strtotime("$day -59 days"));
+    $junk = cv_junk_days($user, $junkFrom, $day);
+    $clean = 0; foreach (array_reverse($range(60)) as $d) { if (isset($junk[$d])) break; $clean++; }
+    return ['day' => $day, 'map' => $map, 'habits' => $habits, 'areas' => $areas, 'week_pattern' => $pattern, 'goals' => $goals, 'challenge' => $challenge, 'junk' => ['days' => $junk, 'clean_streak' => $clean]];
+}
