@@ -483,6 +483,19 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     h=(await(await api('save',{id:h.id,revision:h.revision,kind:'habit',title:'Ler',day:'',details:{recurrence:'daily'}})).json()).data;
     assert.equal(h.details.part,'noite','a form without the part keeps it');
     assert.equal((await api('save',{kind:'habit',title:'X',day:'',details:{part:'madrugada'}})).status,400);
+    // "Não fiz": fica anotado, sem ponto, e marcar como feito apaga.
+    const markH=async(body,status=200)=>{const r=await api('mark',{id:h.id,revision:h.revision,day:'2026-11-10',...body});assert.equal(r.status,status);if(r.ok)h=(await r.json()).data;};
+    await markH({done:true});
+    await markH({missed:true});
+    assert.deepEqual([h.details.missed_dates,h.details.completed_dates.includes('2026-11-10')],[['2026-11-10'],false],'not done replaces done');
+    h=(await(await api('save',{id:h.id,revision:h.revision,kind:'habit',title:'Ler à noite',day:'',details:{recurrence:'daily'}})).json()).data;
+    assert.deepEqual(h.details.missed_dates,['2026-11-10'],'the form keeps it');
+    await markH({done:true});
+    assert.equal(h.details.missed_dates,undefined,'doing it clears not done');
+    await markH({missed:true}); await markH({missed:false});
+    assert.equal(h.details.missed_dates,undefined,'and it can be undone');
+    await markH({missed:'sim'},400);
+    assert.equal((await api('mark',{id:once.id,revision:once.revision,day:'2026-11-10',missed:true})).status,400,'a one-off task moves instead');
     await archiveAll([w,once,meet,h]);
   });
   await t.test('wallet, rewards, memory, junk days and net worth',async()=>{

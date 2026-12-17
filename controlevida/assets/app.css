@@ -193,6 +193,10 @@ form>label+label,form>label+.form-grid,form>.form-grid+label{margin-top:14px}
 .tick svg{width:18px;height:18px;stroke-width:3.2}
 .tick:hover span{border-color:var(--green)}
 .tick:active span{transform:scale(.82)}
+.tick.miss span{border-color:var(--red);color:var(--red);background:transparent}
+.is-missed .row-main strong{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--red)}
+.worth.miss{color:var(--red);background:transparent}
+.cell.miss{background:transparent;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
 .tick.on span{background:var(--green);border-color:var(--green);color:var(--green-ink);box-shadow:var(--glow-green)}
 .just .tick span{animation:hit .5s var(--ease)}
 .just .row-in{animation:flash .8s ease-out}

@@ -62,6 +62,7 @@ function cv_details(string $kind, array $d, array $old = []): array {
         $out['weekdays'] = array_values(array_unique(array_map(fn($n) => cv_int($n,1,7), $weekdays)));
         if ($out['recurrence'] === 'weekly' && !$out['weekdays']) cv_fail('Escolha ao menos um dia da semana.');
         $out['completed_dates'] = $old['completed_dates'] ?? [];
+        if (!empty($old['missed_dates'])) $out['missed_dates'] = $old['missed_dates'];
         $out['order'] = cv_int($d['order'] ?? ($old['order'] ?? 0), 0, 9999);
         // Peso na pontuação. Forms that do not show it keep the stored one.
         $out['weight'] = cv_enum($d['weight'] ?? ($old['weight'] ?? 'normal'), array_keys(CV_WEIGHTS));
@@ -199,9 +200,18 @@ function cv_mark(string $user, array $input, string $source = 'web', bool $archi
     }
     else {
         if (!in_array($old['kind'],['task','habit','workout','event','goal'],true) || $status === 'archived') cv_fail('Este registro não pode ser concluído.');
-        if (!is_bool($input['done'] ?? null)) cv_fail('Informe done como verdadeiro ou falso.');
         $day = cv_day($input['day'] ?? date('Y-m-d'));
-        if (($details['recurrence'] ?? 'once') === 'once') {
+        $missed = array_values(array_diff($details['missed_dates'] ?? [],[$day]));
+        // "Não fiz": o dia fica registrado como perdido, sem ponto, e sai da lista do que falta.
+        if (array_key_exists('missed', $input)) {
+            if (!is_bool($input['missed'])) cv_fail('Informe missed como verdadeiro ou falso.');
+            if (($details['recurrence'] ?? 'once') === 'once') cv_fail('Só o que se repete pode ficar como não feito. Mude a data.');
+            if ($input['missed']) { if (!cv_due($old,$day)) cv_fail('Isto não cai nesse dia.'); $missed[] = $day; sort($missed); }
+            $details['completed_dates'] = array_values(array_diff($details['completed_dates'] ?? [],[$day]));
+            if ($missed) $details['missed_dates'] = $missed; else unset($details['missed_dates']);
+        }
+        elseif (!is_bool($input['done'] ?? null)) cv_fail('Informe done como verdadeiro ou falso.');
+        elseif (($details['recurrence'] ?? 'once') === 'once') {
             $status = $input['done'] ? 'done' : 'open';
             // The day it was finished: a goal becomes a dated trophy, a task scores that week.
             if ($input['done']) $details['completed_at'] = $day; else unset($details['completed_at']);
@@ -210,6 +220,7 @@ function cv_mark(string $user, array $input, string $source = 'web', bool $archi
             $dates = array_values(array_diff($details['completed_dates'] ?? [],[$day]));
             if ($input['done']) $dates[] = $day;
             sort($dates); $details['completed_dates'] = $dates;
+            if ($missed) $details['missed_dates'] = $missed; else unset($details['missed_dates']);
         }
     }
     cv_db()->beginTransaction();
@@ -240,6 +251,7 @@ function cv_reschedule(string $user, array $input, string $source = 'web'): arra
         $moves[$from] = $to;
         // Feito no dia de origem não pode ficar pendurado num dia que não vale mais.
         $details['completed_dates'] = array_values(array_diff($details['completed_dates'] ?? [], [$from]));
+        if (!empty($details['missed_dates'])) { $details['missed_dates'] = array_values(array_diff($details['missed_dates'], [$from])); if (!$details['missed_dates']) unset($details['missed_dates']); }
     }
     ksort($moves);
     if ($moves) $details['moves'] = $moves; else unset($details['moves']);

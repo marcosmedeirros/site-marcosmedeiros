@@ -83,6 +83,9 @@ const inOrder = list => [...list].sort((a,b)=>((a.details.order??0)-(b.details.o
 const byTime = (a,b) => (a.details.time||'zz').localeCompare(b.details.time||'zz');
 const repeats = r => !!r.details.recurrence && r.details.recurrence!=='once';
 const done = (r,day=S.day) => repeats(r) ? (r.details.completed_dates||[]).includes(day) : r.status==='done';
+// "Não fiz": o dia fica marcado como perdido e sai do que falta.
+const missed = (r,day=S.day) => repeats(r) && (r.details.missed_dates||[]).includes(day);
+const closed = (r,day=S.day) => done(r,day) || missed(r,day);
 // A day moved away (or taken off) leaves; the day it moved to joins. Same rule as cv_due.
 const moved = (r,day) => { const m=r.details.moves||{}; return Object.values(m).includes(day) ? true : (day in m ? false : null); };
 const due = (r,day=S.day) => {
@@ -129,7 +132,7 @@ const actionButton = iconButton;
 const empty = (text,kind,attrs='') => `<div class="empty"><p>${esc(text)}</p>${kind?`<button class="text-button" type="button" data-new="${kind}" ${attrs}>${icon('plus')}${feminine.includes(kind)?'Nova':'Novo'} ${esc(kinds[kind][0].toLowerCase())}</button>`:''}</div>`;
 const card = (title,content,action='',cls='') => `<section class="card ${cls}">${title?`<header class="card-head"><h2>${title}</h2>${action}</header>`:''}${content}</section>`;
 const tabs = (attr,current,list) => `<div class="tabs" role="group">${list.map(([key,label])=>`<button type="button" class="${key===current?'on':''}" aria-pressed="${key===current}" data-${attr}="${key}">${label}</button>`).join('')}</div>`;
-const tick = (r,day,size='') => { const ok=done(r,day); return `<button type="button" class="tick ${size} ${ok?'on':''}" data-check="${r.id}" data-day="${day}" aria-pressed="${ok}" aria-label="${ok?'Desmarcar':'Concluir'} ${esc(r.title)}"><span>${icon('check')}</span></button>`; };
+const tick = (r,day,size='') => { const ok=done(r,day), no=!ok&&missed(r,day); return `<button type="button" class="tick ${size} ${ok?'on':''} ${no?'miss':''}" data-check="${r.id}" data-day="${day}" aria-pressed="${ok}" aria-label="${ok?'Desmarcar':no?'Não fez. Marcar como feito':'Concluir'} ${esc(r.title)}"><span>${icon(no?'x':'check')}</span></button>`; };
 const pager = (label,prev,next,reset='') => `<div class="pager">${iconButton('chevron-left','Anterior',prev)}<button type="button" class="pager-label" ${reset}>${label}</button>${iconButton('chevron-right','Próximo',next)}</div>`;
 
 function head(title,sub='',action='') {
@@ -149,9 +152,9 @@ function meta(r,day) {
 }
 // Uma linha: toque no círculo marca, toque no nome abre, arrastar também marca.
 function row(r,day=S.day,opts={}) {
-  const ok=done(r,day), s=r.kind==='habit'?streakOf(r.id):null, info=meta(r,day);
+  const ok=done(r,day), no=!ok&&missed(r,day), s=r.kind==='habit'?streakOf(r.id):null, info=meta(r,day);
   const canMove=opts.move!==false && (repeats(r)?due(r,day):['task','workout','event'].includes(r.kind));
-  return `<article class="row ${ok?'is-done':''} ${S.fx?.id===r.id?'just':''}" data-row="${r.id}" data-day="${day}" ${canMove?'data-can-move':''}><div class="row-in"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${info.length?`<small>${esc(info.join(' · '))}</small>`:''}</button>${s&&s.streak>1?`<span class="flame" title="Melhor marca: ${s.best}">${icon('flame')}${s.streak}</span>`:''}${canMove&&(opts.grip||r.kind!=='habit')?iconButton('calendar-clock',`Mudar ${r.title} de dia`,`data-move="${r.id}" data-from="${day}"`):''}${scoresOn(r)&&!ok&&!opts.plain?`<span class="worth">+${points(r)}</span>`:''}${opts.tick===false?'':tick(r,day)}</div></article>`;
+  return `<article class="row ${ok?'is-done':''} ${no?'is-missed':''} ${S.fx?.id===r.id?'just':''}" data-row="${r.id}" data-day="${day}" ${canMove?'data-can-move':''}><div class="row-in"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${info.length?`<small>${esc(info.join(' · '))}</small>`:''}</button>${s&&s.streak>1?`<span class="flame" title="Melhor marca: ${s.best}">${icon('flame')}${s.streak}</span>`:''}${canMove&&(opts.grip||r.kind!=='habit')?iconButton('calendar-clock',`Mudar ${r.title} de dia`,`data-move="${r.id}" data-from="${day}"`):''}${no?`<span class="worth miss">não fez</span>`:''}${scoresOn(r)&&!ok&&!no&&!opts.plain?`<span class="worth">+${points(r)}</span>`:''}${opts.tick===false?'':tick(r,day)}</div></article>`;
 }
 
 /* ---- O Núcleo: cada coisa do dia é um pedaço do anel. Marcar acende o pedaço. ---- */
@@ -210,13 +213,13 @@ function welcome() {
 function returnCard() {
   const away=S.score?.days_away||0;
   if(away<3||S.day!==S.today||weekTotals(S.today).days.find(d=>d.day===S.today).earned)return '';
-  const best=bestStreak(), g=todayGroups(S.today), first=[...g.morning,...g.middle,...g.work].find(r=>!done(r,S.today));
+  const best=bestStreak(), g=todayGroups(S.today), first=[...g.morning,...g.middle,...g.work].find(r=>!closed(r,S.today));
   return `<section class="comeback"><h2>Bom te ver de volta.</h2><p>Semana nova, conta nova. Nada ficou acumulado.</p>${best?.best>2?`<p class="comeback-best">${icon('flame')}Sua melhor marca continua de pé: <b>${best.best} dias</b> de ${esc(best.title)}.</p>`:''}${first?`<button type="button" class="primary" data-check="${first.id}" data-day="${S.today}">${icon('zap')}Começar por ${esc(first.title)}</button>`:''}</section>`;
 }
 function todayView() {
   const day=S.day, g=todayGroups(day), any=records('habit').length||records('task').length||records('workout').length;
   if(!any)return welcome();
-  const back=returnCard(), open=g.morning.filter(r=>!done(r,day)), free=loose(), events=upcoming();
+  const back=returnCard(), open=g.morning.filter(r=>!closed(r,day)), free=loose(), events=upcoming();
   const morning=group('Manhã',g.morning,day,`${open.length>1?`<button type="button" class="chip" data-routine="${day}">${icon('zap')}Fiz tudo</button>`:''}${iconButton('sliders-horizontal','Escolher a rotina da manhã','data-routine-edit')}`);
   const lists={habits:`${morning}${group('Durante o dia',g.middle,day)}${group('Noite',g.night,day)}`,work:group('Tarefas e treino',g.work,day)||(day===S.today?`<section class="group"><header class="group-head"><h2>Tarefas e treino</h2></header>${empty('Nada marcado para este dia.','task',`data-day="${day}"`)}</section>`:'')};
   const tray=free.length&&!back?`<button type="button" class="line-link" data-view="agenda">${icon('inbox')}<span>${plural(free.length,'tarefa','tarefas')} sem dia para encaixar</span>${icon('chevron-right')}</button>`:'';
@@ -369,7 +372,7 @@ function youView() {
 /* ---- Telas de apoio ---- */
 function habitsView() {
   const week=Array.from({length:7},(_,i)=>shift(S.day,i-6)), items=inOrder(records('habit'));
-  return `${backHead('Hábitos',`${dayLabel(week[0])} a ${dayLabel(week[6])}`,'today',iconButton('plus','Novo hábito','data-new="habit"'))}${pager(S.day===S.today?'Últimos 7 dias':dayLabel(S.day),'data-shift="-7"','data-shift="7"','data-today')}<div class="habit-table"><div class="habit-head"><span></span><div class="habit-days">${week.map(d=>`<span class="${d===S.today?'today':''}">${days[weekday(d)-1]}<small>${d.slice(-2)}</small></span>`).join('')}</div></div>${items.map(r=>{const s=streakOf(r.id);return `<article class="habit-table-row" data-habit="${r.id}"><div class="habit-name"><button type="button" class="grip" data-habit-move="${r.id}" title="Arrastar para reordenar" aria-label="Arrastar ${esc(r.title)} para reordenar">${icon('grip-vertical')}</button><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${r.details.recurrence==='daily'?'Todo dia':r.details.recurrence==='weekly'?(r.details.weekdays||[]).map(i=>days[i-1]).join(', '):dayLabel(r.day)}${s.best>1?`. Melhor marca ${s.best}`:''}</small></button>${s.streak>1?`<span class="flame">${icon('flame')}${s.streak}</span>`:''}</div><div class="habit-days">${week.map(d=>`<button type="button" class="cell ${done(r,d)?'on':''}" data-check="${r.id}" data-day="${d}" aria-label="${esc(r.title)} em ${dayLabel(d)}" aria-pressed="${done(r,d)}" ${!due(r,d)||d>S.today?'disabled':''}>${icon('check')}</button>`).join('')}</div></article>`;}).join('')||empty('Comece por um hábito que cabe no seu dia.','habit')}</div>`;
+  return `${backHead('Hábitos',`${dayLabel(week[0])} a ${dayLabel(week[6])}`,'today',iconButton('plus','Novo hábito','data-new="habit"'))}${pager(S.day===S.today?'Últimos 7 dias':dayLabel(S.day),'data-shift="-7"','data-shift="7"','data-today')}<div class="habit-table"><div class="habit-head"><span></span><div class="habit-days">${week.map(d=>`<span class="${d===S.today?'today':''}">${days[weekday(d)-1]}<small>${d.slice(-2)}</small></span>`).join('')}</div></div>${items.map(r=>{const s=streakOf(r.id);return `<article class="habit-table-row" data-habit="${r.id}"><div class="habit-name"><button type="button" class="grip" data-habit-move="${r.id}" title="Arrastar para reordenar" aria-label="Arrastar ${esc(r.title)} para reordenar">${icon('grip-vertical')}</button><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${r.details.recurrence==='daily'?'Todo dia':r.details.recurrence==='weekly'?(r.details.weekdays||[]).map(i=>days[i-1]).join(', '):dayLabel(r.day)}${s.best>1?`. Melhor marca ${s.best}`:''}</small></button>${s.streak>1?`<span class="flame">${icon('flame')}${s.streak}</span>`:''}</div><div class="habit-days">${week.map(d=>`<button type="button" class="cell ${done(r,d)?'on':missed(r,d)?'miss':''}" data-check="${r.id}" data-day="${d}" aria-label="${esc(r.title)} em ${dayLabel(d)}" aria-pressed="${done(r,d)}" ${!due(r,d)||d>S.today?'disabled':''}>${icon(!done(r,d)&&missed(r,d)?'x':'check')}</button>`).join('')}</div></article>`;}).join('')||empty('Comece por um hábito que cabe no seu dia.','habit')}</div>`;
 }
 function progressView() {
   const fotos=S.photos||[], par=fotos.length>1?[fotos[0],fotos.at(-1)]:[];
@@ -548,7 +551,7 @@ function syncScore() {
 async function mark(id,day,button,quiet) {
   const r=S.records.find(x=>x.id===id); if(!r||busy.has(id))return; busy.add(id);
   const ok=!done(r,day), before=weekTotals(day), box=button?.getBoundingClientRect(), next=structuredClone(r);
-  if(repeats(r)){const dates=(r.details.completed_dates||[]).filter(d=>d!==day);next.details.completed_dates=ok?[...dates,day].sort():dates;}
+  if(repeats(r)){const dates=(r.details.completed_dates||[]).filter(d=>d!==day);next.details.completed_dates=ok?[...dates,day].sort():dates;next.details.missed_dates=(r.details.missed_dates||[]).filter(d=>d!==day);}
   else{next.status=ok?'done':'open';if(ok)next.details.completed_at=day;else delete next.details.completed_at;}
   swap(next); const after=weekTotals(day);
   S.fx=ok?{id,day}:null; if(S.view==='miro')mountBoard(); else render(); S.fx=null;
@@ -562,8 +565,19 @@ async function mark(id,day,button,quiet) {
   } catch(e) { swap(r); if(S.view==='miro')mountBoard(); else render(); toast(e.message); }
   finally { busy.delete(id); }
 }
+async function markMissed(id,day,on) {
+  const r=find(id); if(!r||busy.has(id))return; busy.add(id); closeSheet(); $('#editor').close();
+  const next=structuredClone(r), list=(r.details.missed_dates||[]).filter(d=>d!==day), before=weekTotals(day);
+  next.details.missed_dates=on?[...list,day].sort():list; next.details.completed_dates=(r.details.completed_dates||[]).filter(d=>d!==day);
+  swap(next); render(); rollCore(before,weekTotals(day),day);
+  try {
+    swap(await api('mark',{id,revision:r.revision,day,missed:on})); syncScore();
+    if(on)toast('Anotado: não fez. Amanhã é outro dia.',()=>markMissed(id,day,false));
+  } catch(e) { swap(r); render(); toast(e.message); }
+  finally { busy.delete(id); }
+}
 async function runRoutine(day) {
-  const open=todayGroups(day).morning.filter(r=>!done(r,day)), before=weekTotals(S.today);
+  const open=todayGroups(day).morning.filter(r=>!closed(r,day)), before=weekTotals(S.today);
   for(const r of open)await mark(r.id,day,$(`[data-check="${r.id}"][data-day="${day}"]`),true);
   if(day===S.today)afterPoints(before);
   toast('Manhã marcada.',async()=>{for(const r of open)if(done(find(r.id),day))await mark(r.id,day,null,true);});
@@ -587,7 +601,8 @@ function moveSheet(id,from) {
   const opt=d=>`<button type="button" data-move-to="${d}" data-move-id="${id}" data-from="${from}">${icon('calendar-days')}${d===S.today?'Hoje':dayNames[weekday(d)-1]}<em>${dayLabel(d)}</em></button>`;
   const extra=repeats(r)?`<button type="button" data-move-to="" data-move-id="${id}" data-from="${from}">${icon('moon-star')}Folga neste dia<em>sai da conta</em></button><button type="button" data-edit="${id}">${icon('repeat-2')}Mudar os dias de sempre${icon('chevron-right')}</button>`
     :`${r.kind==='task'&&from?`<button type="button" data-move-to="" data-move-id="${id}" data-from="${from}">${icon('inbox')}Sem dia</button>`:''}<label class="opt-date">Outra data<input type="date" data-move-date="${id}" data-from="${from}"></label>`;
-  sheet(r.title,`<p class="muted small">${repeats(r)?'Só desta vez. Na semana que vem tudo volta ao normal.':'Para que dia vai?'}</p>${options.slice(0,8).map(opt).join('')}${extra}`);
+  const miss=repeats(r)&&from&&from<=S.today&&due(r,from)?(missed(r,from)?`<button type="button" data-miss="${id}" data-on="${from}" data-undo>${icon('undo-2')}Desfazer o não fiz<em>volta a ficar pendente</em></button>`:`<button type="button" class="danger" data-miss="${id}" data-on="${from}">${icon('x')}Não fiz<em>${from===S.today?'hoje':dayLabel(from)}, fica anotado</em></button>`):'';
+  sheet(r.title,`${miss}<p class="muted small">${repeats(r)?'Ou troque o dia, só desta vez. Na semana que vem tudo volta ao normal.':'Para que dia vai?'}</p>${options.slice(0,8).map(opt).join('')}${extra}`);
 }
 async function moveDay(id,from,to) {
   let r=find(id); if(!r||from===to)return; closeSheet(); status('saving');
@@ -661,6 +676,7 @@ function openEditor(kind,id,defaults={}) {
   if(kind==='note')f+=input('day','Data','date',value??S.today);
   f+=`<label>${kind==='note'?'Anotação':'Observações'}<textarea name="notes" rows="${kind==='note'?8:3}" maxlength="12000" ${kind==='note'?'placeholder="Comece a linha com [ ] para virar item de lista"':''}>${esc(d.notes||(defaults.list?'[ ] ':''))}</textarea></label>`;
   if(kind==='meal')f+=`<label>Como foi<textarea name="reflection" rows="2" maxlength="8000">${esc(d.reflection||'')}</textarea></label>`;
+  if(r&&repeats(r)&&defaults.on&&defaults.on<=S.today&&due(r,defaults.on))f+=missed(r,defaults.on)?`<button type="button" class="text-button" data-miss="${r.id}" data-on="${defaults.on}" data-undo>${icon('undo-2')}Desfazer o não fiz</button>`:`<button type="button" class="text-button" data-miss="${r.id}" data-on="${defaults.on}">${icon('x')}Não fiz ${defaults.on===S.today?'hoje':`em ${dayLabel(defaults.on)}`}</button>`;
   if(r)f+=repeats(r)&&defaults.on?`<button type="button" class="text-button danger" data-archive="${r.id}" data-on="${defaults.on}">${icon('trash-2')}Apagar</button>`:`<button type="button" class="text-button danger" data-archive="${r.id}">${icon('archive')}Arquivar</button>`;
   $('#editor-fields').innerHTML=f; $('#form-error').textContent=''; closeSheet(); if(!$('#editor').open)$('#editor').showModal(); $('#editor').scrollTop=0; icons();
 }
@@ -762,6 +778,7 @@ const actions = {
   new:b=>openEditor(b.dataset.new,null,{meal:b.dataset.meal,area:b.dataset.area,day:b.dataset.day,scope:b.dataset.scope,list:b.dataset.list}),
   edit:b=>{const r=find(b.dataset.edit);if(r)openEditor(r.kind,r.id,{on:b.closest('[data-day]')?.dataset.day||b.closest('[data-drop]')?.dataset.drop||''});},
   skipOne:b=>{$('#editor').close();return moveDay(b.dataset.skipOne,b.dataset.on,'');},
+  miss:b=>markMissed(b.dataset.miss,b.dataset.on,!('undo' in b.dataset)),
   endFrom:b=>endFrom(b.dataset.endFrom,b.dataset.on),
   carry:b=>{b.disabled=true;return carryGoal(b.dataset.carry);},
   check:b=>mark(b.dataset.check,b.dataset.day||S.day,b),
@@ -997,7 +1014,7 @@ function liveBody(c) {
     return `${label}<strong class="card-figure">${currency(f.balance)}</strong><dl class="card-dl"><div><dt>Entradas</dt><dd class="positive">${currency(f.income)}</dd></div><div><dt>Saídas</dt><dd>${currency(f.expense)}</dd></div></dl>`;
   }
   if (ref === 'pendencias') {
-    const open = ['task','habit','workout'].flatMap(k => records(k)).filter(r => due(r,S.today) && !done(r,S.today));
+    const open = ['task','habit','workout'].flatMap(k => records(k)).filter(r => due(r,S.today) && !closed(r,S.today));
     return `${label}<strong class="card-figure">${open.length}<small> para hoje</small></strong>${cardList(open.slice(0,6).map(r => `<li><button data-check="${r.id}" data-day="${S.today}" class="card-check" aria-label="Concluir ${esc(r.title)}">${icon('check')}</button><span>${esc(r.title)}</span></li>`),'Nada em aberto. Dia limpo.')}`;
   }
   if (ref === 'metas_abertas') {
