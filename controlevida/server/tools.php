@@ -110,6 +110,7 @@ function cv_chat_table(): void {
 function cv_chat_search(string $user, string $q): array {
     if (mb_strlen($q) < 2) cv_fail('Busque por pelo menos 2 letras.');
     cv_chat_table();
-    $like = '%' . str_replace(['\\','%','_'], ['\\\\','\\%','\\_'], $q) . '%';
-    return cv_query("SELECT role,text,created_at FROM cv_messages WHERE user_id=? AND text LIKE ? ESCAPE '\\' AND text<>'' ORDER BY created_at DESC LIMIT 20", [$user,$like])->fetchAll();
+    // '!' como escape: a barra invertida quebra no MySQL e passa no SQLite.
+    $like = '%' . str_replace(['!','%','_'], ['!!','!%','!_'], $q) . '%';
+    return cv_query("SELECT role,text,created_at FROM cv_messages WHERE user_id=? AND text LIKE ? ESCAPE '!' AND text<>'' ORDER BY created_at DESC LIMIT 20", [$user,$like])->fetchAll();
 }

@@ -83,6 +83,26 @@ function cv_chat_tools(): array {
     return array_map(fn($t) => ['name' => $t['name'], 'description' => $t['description'], 'inputSchema' => $t['inputSchema']], array_values(array_filter(cv_tool_schema(), fn($t) => $t['name'] !== 'consultar_painel')));
 }
 
+// Uma ferramenta pedida e nunca respondida (o servidor caiu no meio) trava a conversa do dia:
+// a API exige a resposta logo depois. Completa com um erro para seguir em frente.
+function cv_chat_mend(array $messages): array {
+    $out = [];
+    for ($i = 0; $i < count($messages); $i++) {
+        $m = $messages[$i]; $out[] = $m;
+        if ($m['role'] !== 'assistant' || !is_array($m['content'])) continue;
+        $ids = array_column(array_filter($m['content'], fn($b) => is_array($b) && ($b['type'] ?? '') === 'tool_use'), 'id');
+        if (!$ids) continue;
+        $next = $messages[$i + 1] ?? null;
+        $have = $next && $next['role'] === 'user' && is_array($next['content']) ? array_map(fn($b) => $b['toolUseID'] ?? $b['tool_use_id'] ?? null, $next['content']) : [];
+        $missing = array_values(array_diff($ids, $have));
+        if (!$missing) continue;
+        $fill = array_map(fn($id) => ['type' => 'tool_result', 'toolUseID' => $id, 'content' => 'Não deu certo: o servidor falhou nesse passo.', 'isError' => true], $missing);
+        if ($next && $next['role'] === 'user' && is_array($next['content'])) $messages[$i + 1]['content'] = array_merge($fill, $next['content']);
+        else $out[] = ['role' => 'user', 'content' => $fill];
+    }
+    return $out;
+}
+
 // One turn: the person's message in, the assistant's reply out, tools run in between.
 function cv_chat_send(string $user, string $text): array {
     $text = trim(cv_text($text, 8000));
@@ -101,6 +121,7 @@ function cv_chat_send(string $user, string $text): array {
         if ($r['role'] === 'context') { $context = $content; continue; }
         $messages[] = ['role' => $r['role'] === 'assistant' ? 'assistant' : 'user', 'content' => $content];
     }
+    $messages = cv_chat_mend($messages);
     $system = [['type' => 'text', 'text' => cv_chat_rules($name)], ['type' => 'text', 'text' => $context]];
     $changed = []; $reply = ''; $usage = ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0, 'calls' => 0];
 
@@ -149,6 +170,10 @@ function cv_chat_send(string $user, string $text): array {
                 $results[] = ['type' => 'tool_result', 'toolUseID' => $b->id, 'content' => json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
             } catch (DomainException $e) {
                 $results[] = ['type' => 'tool_result', 'toolUseID' => $b->id, 'content' => $e->getMessage(), 'isError' => true];
+            } catch (Throwable $e) {
+                // Uma ferramenta quebrada não pode deixar o pedido sem resposta: a conversa travaria.
+                error_log('ControleVida chat tool ' . $b->name . ': ' . get_class($e) . ' ' . $e->getMessage());
+                $results[] = ['type' => 'tool_result', 'toolUseID' => $b->id, 'content' => 'Essa ferramenta falhou agora. Siga sem ela ou tente outra.', 'isError' => true];
             }
         }
         $messages[] = ['role' => 'user', 'content' => $results];
