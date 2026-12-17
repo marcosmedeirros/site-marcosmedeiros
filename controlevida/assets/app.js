@@ -355,9 +355,50 @@ const listLine = /^\s*(?:[-*]\s*)?\[( |x)\]\s+(.*)$/i;
 function noteBody(r) {
   return (r.details.notes||'').split('\n').map((l,i)=>{const m=l.match(listLine);return m?`<button type="button" class="todo ${m[1]!==' '?'on':''}" data-todo="${r.id}" data-line="${i}" aria-pressed="${m[1]!==' '}"><i>${icon('check')}</i>${esc(m[2])}</button>`:l.trim()?`<p>${esc(l)}</p>`:'';}).join('');
 }
+// Nota = linhas de texto + itens "[ ] coisa" / "[x] coisa". O mesmo formato que o assistente usa.
+function noteParts(text) {
+  const lines=(text||'').split('\n'), items=[], prose=[];
+  for(const l of lines){const m=l.match(listLine);if(m)items.push({done:m[1]!==' ',text:m[2]});else if(!/^\s*(?:[-*]\s*)?\[( |x)\]\s*$/i.test(l))prose.push(l);}
+  return {text:prose.join('\n').trim(),items};
+}
+function noteTile(r) {
+  const {text,items}=noteParts(r.details.notes), n=items.filter(i=>i.done).length;
+  return `<button type="button" class="note-tile" data-note="${r.id}"><strong>${esc(r.title)}</strong><small>${dayLabel(r.day)}${items.length?` · ${n}/${items.length}`:''}</small><span class="note-peek">${text?`<span class="note-text">${esc(text)}</span>`:''}${items.slice(0,6).map(i=>`<span class="peek-item ${i.done?'on':''}"><i>${icon('check')}</i>${esc(i.text)}</span>`).join('')}</span></button>`;
+}
+// A folha: título, texto e lista. Salva sozinha ao fechar.
+function paperItem(it={text:'',done:false}) {
+  return `<li class="paper-item ${it.done?'on':''}"><button type="button" class="paper-check" data-paper-check aria-pressed="${it.done}" aria-label="Marcar">${icon('check')}</button><input name="item" value="${esc(it.text)}" maxlength="500" placeholder="Item" aria-label="Item da lista"><button type="button" class="paper-x" data-paper-x aria-label="Tirar item">${icon('x')}</button></li>`;
+}
+function openNote(id,list) {
+  const r=id?find(id):null, {text,items}=noteParts(r?.details.notes), el=$('#note-sheet');
+  S.paper={id:r?.id||null,dirty:false};
+  $('[name=title]',el).value=r?.title||'';
+  const all=list&&!items.length?[{text:'',done:false}]:items;
+  $('#paper-body').innerHTML=`<textarea name="text" class="paper-text" maxlength="12000" placeholder="${list?'Anotação (opcional)':'Escreva aqui'}" aria-label="Texto">${esc(text)}</textarea><ul class="paper-list">${all.map(paperItem).join('')}</ul><button type="button" class="paper-add" data-paper-add>${icon('plus')}Item de lista</button>`;
+  $('#paper-foot').innerHTML=`${r?`<button type="button" class="text-button danger" data-archive="${r.id}">${icon('archive')}Arquivar</button>`:'<span></span>'}<small class="paper-state" id="paper-state">${r?dayLabel(r.day):'Nova'}</small>`;
+  closeSheet(); $('#editor').close(); el.showModal(); icons(); growPaper();
+  const first=list?$('.paper-item:last-child input',el):r?null:$('[name=title]',el); first?.focus();
+}
+function growPaper() { const t=$('#note-sheet .paper-text'); if(!t)return; t.style.height='auto'; t.style.height=Math.max(t.scrollHeight,($('#note-sheet .paper-item')?60:180))+'px'; }
+function paperValue() {
+  const el=$('#note-sheet'), title=$('[name=title]',el).value.trim(), text=$('[name=text]',el).value.replace(/\s+$/,'');
+  const items=$$('.paper-item',el).map(li=>({text:$('input',li).value.trim(),done:li.classList.contains('on')})).filter(i=>i.text);
+  return {title,notes:[text,...items.map(i=>`[${i.done?'x':' '}] ${i.text}`)].filter(Boolean).join('\n')};
+}
+async function savePaper() {
+  const p=S.paper; if(!p||!p.dirty)return; p.dirty=false;
+  const {title,notes}=paperValue(), r=p.id?find(p.id):null;
+  if(!r&&!title&&!notes)return;
+  const name=title||notes.split('\n')[0].replace(listLine,'$2').slice(0,60)||`Nota de ${dayLabel(S.today)}`;
+  try {
+    const saved=await api('save',{id:r?.id,revision:r?.revision,kind:'note',title:name,day:r?.day||S.today,details:{...(r?.details||{}),notes}});
+    if(r)swap(saved); else S.records=[...S.records,saved];
+    p.id=saved.id; if(!$('#note-sheet').open)render(); else $('#paper-state').textContent='Salvo';
+  } catch(e) { p.dirty=true; toast(e.message); }
+}
 function notasTab() {
   const list=records('note').filter(match);
-  return `<div class="bar-line"><label class="search">${icon('search')}<input id="search" type="search" placeholder="Buscar nas notas" value="${esc(S.search)}" aria-label="Buscar nas notas"></label><button type="button" class="chip" data-new="note">${icon('plus')}Nota</button><button type="button" class="chip" data-new="note" data-list="1">${icon('list-checks')}Lista</button></div><div class="masonry">${list.map(r=>`<article class="card note"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${dayLabel(r.day)}</small></button>${noteBody(r)}</article>`).join('')||empty('Filmes, mercado, ideias soltas. Tudo cabe aqui.','note')}</div>`;
+  return `<div class="bar-line"><label class="search">${icon('search')}<input id="search" type="search" placeholder="Buscar nas notas" value="${esc(S.search)}" aria-label="Buscar nas notas"></label><button type="button" class="chip" data-new="note">${icon('plus')}Nota</button><button type="button" class="chip" data-new="note" data-list="1">${icon('list-checks')}Lista</button></div><div class="note-grid">${list.map(noteTile).join('')||empty('Filmes, mercado, ideias soltas. Tudo cabe aqui.','note')}</div>`;
 }
 function memoriaTab() {
   return `<p class="lead">Isto é tudo que o assistente sabe sobre você. Edite ou apague o que quiser, ou diga no chat “lembra que…”.</p><div class="stack">${side('memory').map(r=>`<div class="memory">${icon('brain')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${r.details.notes?`<small>${esc(r.details.notes)}</small>`:''}</button>${iconButton('x',`Esquecer: ${r.title}`,`data-archive="${r.id}"`)}</div>`).join('')||empty('Ele ainda não guardou nada.')}</div><button type="button" class="secondary" data-new="memory">${icon('plus')}Ensinar algo</button>`;
@@ -775,8 +816,12 @@ const actions = {
   go:b=>{const [view,tab]=b.dataset.go.split(':');if(tab)S.youTab=tab;navigate(view);},
   talk:goTalk,
   quick:b=>quickSheet(b.dataset.quick),
-  new:b=>openEditor(b.dataset.new,null,{meal:b.dataset.meal,area:b.dataset.area,day:b.dataset.day,scope:b.dataset.scope,list:b.dataset.list}),
-  edit:b=>{const r=find(b.dataset.edit);if(r)openEditor(r.kind,r.id,{on:b.closest('[data-day]')?.dataset.day||b.closest('[data-drop]')?.dataset.drop||''});},
+  new:b=>b.dataset.new==='note'?openNote(null,!!b.dataset.list):openEditor(b.dataset.new,null,{meal:b.dataset.meal,area:b.dataset.area,day:b.dataset.day,scope:b.dataset.scope,list:b.dataset.list}),
+  note:b=>openNote(b.dataset.note),
+  paperCheck:b=>{const li=b.closest('li');li.classList.toggle('on');b.setAttribute('aria-pressed',li.classList.contains('on'));S.paper.dirty=true;savePaper();},
+  paperX:b=>{const li=b.closest('li'),prev=li.previousElementSibling;li.remove();S.paper.dirty=true;$('input',prev||$('#note-sheet .paper-list li'))?.focus();},
+  paperAdd:()=>{$('#note-sheet .paper-list').insertAdjacentHTML('beforeend',paperItem());icons();$('#note-sheet .paper-item:last-child input').focus();},
+  edit:b=>{const r=find(b.dataset.edit);if(r?.kind==='note')return openNote(r.id);if(r)openEditor(r.kind,r.id,{on:b.closest('[data-day]')?.dataset.day||b.closest('[data-drop]')?.dataset.drop||''});},
   skipOne:b=>{$('#editor').close();return moveDay(b.dataset.skipOne,b.dataset.on,'');},
   miss:b=>markMissed(b.dataset.miss,b.dataset.on,!('undo' in b.dataset)),
   endFrom:b=>endFrom(b.dataset.endFrom,b.dataset.on),
@@ -808,7 +853,7 @@ const actions = {
   challenge:challengeSheet, snapshot:snapshotSheet, statement:statementSheet,
   redeem:b=>redeemSheet(b.dataset.redeem), redeemYes:redeem,
   suggest:async b=>{S.side.push(await api('save',{kind:'reward',title:b.dataset.suggest,day:'',details:{price:Number(b.dataset.price)}}));render();},
-  archive:b=>b.dataset.on?deleteSheet(b.dataset.archive,b.dataset.on):archive(b.dataset.archive),
+  archive:b=>{if($('#note-sheet').open){S.paper=null;$('#note-sheet').close();}return b.dataset.on?deleteSheet(b.dataset.archive,b.dataset.on):archive(b.dataset.archive);},
   say:b=>sendChat(b.dataset.say), chatRetry:()=>sendChat(S.lastSaid||''),
   copyText:async b=>{await navigator.clipboard.writeText(b.dataset.copyText);toast('Copiado.');},
   copyScript:async()=>{const r=await fetch(linkUrl('widget','&script=1'));if(!r.ok)throw new Error('Não foi possível buscar o script.');await navigator.clipboard.writeText(await r.text());toast('Script copiado. Cole no Scriptable.');},
@@ -1298,3 +1343,18 @@ for (const fim of ['pointerup','pointercancel']) document.addEventListener(fim,a
 });
 
 start();
+
+{
+  const el=$('#note-sheet');
+  el.addEventListener('input',e=>{if(S.paper)S.paper.dirty=true;if(e.target.name==='text')growPaper();clearTimeout(S.paperTimer);S.paperTimer=setTimeout(savePaper,1500);});
+  el.addEventListener('keydown',e=>{
+    const inp=e.target.closest('.paper-item input'), title=e.target.name==='title';
+    if(e.key==='Enter'&&title){e.preventDefault();($('.paper-text',el)).focus();return;}
+    if(!inp)return;
+    const li=inp.closest('li');
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();li.insertAdjacentHTML('afterend',paperItem());icons();$('input',li.nextElementSibling).focus();S.paper.dirty=true;}
+    else if(e.key==='Backspace'&&!inp.value){e.preventDefault();const prev=li.previousElementSibling;li.remove();S.paper.dirty=true;const t=$('input',prev);if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length);}else $('.paper-text',el).focus();}
+  });
+  el.addEventListener('submit',e=>e.preventDefault());
+  el.addEventListener('close',()=>{clearTimeout(S.paperTimer);savePaper().then(()=>{S.paper=null;render();});});
+}
