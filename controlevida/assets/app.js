@@ -365,7 +365,7 @@ function memoriaTab() {
 function youView() {
   const list=[['progresso','Progresso'],['metas','Metas'],['loja','Recompensas'],['notas','Notas'],['memoria','Memória']], needs=['progresso','metas'].includes(S.youTab);
   const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,notas:notasTab,memoria:memoriaTab}[S.youTab]();
-  const links=`${iconButton('sticky-note','Quadro','data-view="miro"')}${iconButton('history','Histórico','data-view="history"')}${iconButton('settings-2','Ajustes','data-view="settings"')}`;
+  const links=`${iconButton('history','Histórico','data-view="history"')}${iconButton('settings-2','Ajustes','data-view="settings"')}`;
   return `<header class="top you-top"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="56" height="56"><div class="top-title"><h1>${esc(S.user.name)}</h1><p>${num(S.wallet?.balance||0)} pontos</p></div><div class="top-side">${links}</div></header>${tabs('you-tab',S.youTab,list)}${body}`;
 }
 
@@ -470,7 +470,7 @@ function render() {
   shell.dataset.view=S.view;
   shell.classList.toggle('chat-only',S.view==='chat'&&!!S.settings.assistant?.chat_only);
   shell.classList.toggle('board-mode',S.view==='miro');
-  $('#navigation').innerHTML=[...mainViews,'you'].map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${['miro','settings'].map(k=>navItem(k,'side-item')).join('')}`;
+  $('#navigation').innerHTML=[...mainViews,'you'].map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
   $('#bottom-nav').innerHTML=mainViews.map(k=>navItem(k,'tab-item')).join('');
   main.innerHTML=renderers[S.view]();
   hydrate(main); icons();
