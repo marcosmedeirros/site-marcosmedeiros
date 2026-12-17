@@ -8,6 +8,10 @@ require_once __DIR__ . '/records.php';
 
 const CV_SCORE_TARGET = 0.7;
 const CV_STREAK_LOOKBACK = 730;
+// Bater a meta da semana rende um bônus fixo na carteira.
+const CV_WEEK_BONUS = 100;
+// A carteira conta a partir do início da temporada (Ajustes pode mudar).
+const CV_SEASON_START = '2027-01-01';
 
 function cv_points(array $r): int { return CV_WEIGHTS[$r['details']['weight'] ?? 'normal'] ?? CV_WEIGHTS['normal']; }
 
@@ -59,13 +63,7 @@ function cv_score(string $user, ?string $day = null): array {
     $week = array_map(fn($i) => date('Y-m-d', strtotime("$monday +$i days")), range(0, 6));
     $items = array_values(array_filter(cv_list($user), 'cv_scores_on'));
 
-    $days = []; $possible = 0; $earned = 0;
-    foreach ($week as $d) {
-        $p = 0; $e = 0;
-        foreach ($items as $r) { [$rp, $re] = cv_score_day($r, $d); $p += $rp; $e += $re; }
-        $days[] = ['day' => $d, 'possible' => $p, 'earned' => $e];
-        $possible += $p; $earned += $e;
-    }
+    [$possible, $earned, $days] = cv_week_totals($items, $week);
     $habits = [];
     foreach ($items as $r) if ($r['kind'] === 'habit') {
         $habits[] = ['id' => $r['id'], 'title' => $r['title'], 'weight' => $r['details']['weight'] ?? 'normal'] + cv_streak($r, $day);
@@ -80,11 +78,92 @@ function cv_score(string $user, ?string $day = null): array {
         'possible' => $possible,
         'earned' => $earned,
         // Rounded to the step of the lightest weight, so the number reads clean.
-        'target' => (int)(ceil($possible * CV_SCORE_TARGET / CV_WEIGHTS['leve']) * CV_WEIGHTS['leve']),
+        'target' => cv_target($possible),
         'today' => ['day' => $day, 'possible' => $today['possible'], 'earned' => $today['earned']],
         'days' => $days,
         'habits' => $habits,
     ];
+}
+
+function cv_target(int $possible): int { return (int)(ceil($possible * CV_SCORE_TARGET / CV_WEIGHTS['leve']) * CV_WEIGHTS['leve']); }
+
+function cv_week_totals(array $items, array $week): array {
+    $days = []; $possible = 0; $earned = 0;
+    foreach ($week as $d) {
+        $p = 0; $e = 0;
+        foreach ($items as $r) { [$rp, $re] = cv_score_day($r, $d); $p += $rp; $e += $re; }
+        $days[] = ['day' => $d, 'possible' => $p, 'earned' => $e];
+        $possible += $p; $earned += $e;
+    }
+    return [$possible, $earned, $days];
+}
+
+// Carteira: tudo que foi ganho desde o início da temporada, mais os bônus das
+// semanas em que a meta foi batida, menos o que foi trocado. Nunca expira.
+function cv_wallet(string $user, ?string $day = null): array {
+    $day = cv_day($day ?? date('Y-m-d'));
+    $season = cv_settings($user)['season_start'] ?? CV_SEASON_START;
+    $all = cv_list($user, ['archived' => true]);
+    $items = array_values(array_filter($all, fn($r) => $r['status'] !== 'archived' && cv_scores_on($r)));
+    $earned = 0; $bonus = 0; $weeks = 0;
+    if ($season <= $day) {
+        $t = strtotime($season . ' -' . ((int)date('N', strtotime($season)) - 1) . ' days');
+        for (; date('Y-m-d', $t) <= $day; $t = strtotime('+7 days', $t)) {
+            $week = array_values(array_filter(array_map(fn($i) => date('Y-m-d', strtotime("+$i days", $t)), range(0, 6)), fn($d) => $d >= $season && $d <= $day));
+            [, $e] = cv_week_totals($items, $week);
+            $earned += $e;
+            // The bonus is judged on the whole week, so a week still running can earn it early.
+            [$p, $full] = cv_week_totals($items, array_map(fn($i) => date('Y-m-d', strtotime("+$i days", $t)), range(0, 6)));
+            if ($p > 0 && $full >= cv_target($p) && $week) { $bonus += CV_WEEK_BONUS; $weeks++; }
+        }
+    }
+    $spent = 0; $history = [];
+    foreach ($all as $r) if ($r['kind'] === 'reward') foreach ($r['details']['redeemed'] ?? [] as $x) {
+        $spent += $x['price']; $history[] = ['id' => $r['id'], 'title' => $r['title'], 'day' => $x['day'], 'price' => $x['price']];
+    }
+    usort($history, fn($a, $b) => strcmp($b['day'], $a['day']));
+    return ['season_start' => $season, 'earned' => $earned, 'bonus' => $bonus, 'weeks_hit' => $weeks, 'spent' => $spent, 'balance' => $earned + $bonus - $spent, 'history' => $history];
+}
+
+// Troca uma recompensa: só com saldo, e o preço fica gravado como era no dia.
+function cv_redeem(string $user, array $input, string $source = 'web'): array {
+    $old = cv_get($user, cv_text($input['id'] ?? '', 40));
+    $version = cv_int($input['revision'] ?? 0, 1, PHP_INT_MAX);
+    if ($old['kind'] !== 'reward' || $old['status'] === 'archived') cv_fail('Isto não é uma recompensa ativa.');
+    $day = cv_day($input['day'] ?? date('Y-m-d'));
+    $price = (int)$old['details']['price'];
+    $wallet = cv_wallet($user, $day);
+    if ($wallet['balance'] < $price) cv_fail('Faltam ' . ($price - $wallet['balance']) . ' pontos para esta recompensa.');
+    $details = $old['details'];
+    $details['redeemed'][] = ['day' => $day, 'price' => $price];
+    cv_db()->beginTransaction();
+    try {
+        $stmt = cv_query('UPDATE cv_records SET details=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=? AND revision=?', [json_encode($details, JSON_UNESCAPED_UNICODE), cv_now(), $old['id'], $user, $version]);
+        if ($stmt->rowCount() !== 1) cv_fail('Este registro mudou. Atualize a tela.', 409);
+        cv_audit($user, 'reward.redeem', $old['id'], $source);
+        cv_db()->commit();
+    } catch (Throwable $e) { cv_db()->rollBack(); throw $e; }
+    return ['reward' => cv_get($user, $old['id']), 'wallet' => cv_wallet($user, $day)];
+}
+
+// Dias limpos: refeições marcadas como besteira, por dia, num intervalo.
+function cv_junk_days(string $user, string $from, string $to): array {
+    $out = [];
+    foreach (cv_list($user, ['kind' => 'meal', 'from' => $from, 'to' => $to]) as $r) if (!empty($r['details']['junk'])) $out[$r['day']][] = $r['title'];
+    ksort($out);
+    return $out;
+}
+
+// Patrimônio: a foto mais recente e a linha de todas, para o gráfico.
+function cv_networth(string $user): array {
+    $line = [];
+    foreach (cv_list($user, ['kind' => 'snapshot']) as $r) {
+        $cash = 0; $invested = 0;
+        foreach ($r['details']['accounts'] as $a) { if ($a['type'] === 'investimento') $invested += $a['amount_cents']; else $cash += $a['amount_cents']; }
+        $line[] = ['day' => $r['day'], 'cash_cents' => $cash, 'invested_cents' => $invested, 'total_cents' => $cash + $invested, 'accounts' => $r['details']['accounts']];
+    }
+    usort($line, fn($a, $b) => strcmp($a['day'], $b['day']));
+    return ['latest' => $line ? end($line) : null, 'line' => $line];
 }
 
 // The latest day anything was ticked, up to $day; null if never.

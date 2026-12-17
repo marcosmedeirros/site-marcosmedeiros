@@ -1,5 +1,9 @@
 # Controle Vida — Remodelagem 2027
 
+> **Atenção (16/12/2026):** a visão do produto mudou, ver `visao-2027.md`. Não use
+> este documento como briefing do Fable: as seções 2, 3 e 10 estão superadas. O
+> briefing novo sai depois que o funcional estiver pronto.
+
 Briefing de design. Quem executa o visual recebe este documento; a integração no app
 fica por conta de quem mantém o código.
 

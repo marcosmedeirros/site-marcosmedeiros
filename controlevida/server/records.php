@@ -2,9 +2,9 @@
 declare(strict_types=1);
 require_once __DIR__ . '/core.php';
 
-const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card'];
+const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot'];
 // The board's post-its are records like any other; the assistant keeps to the diary kinds.
-const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal'];
+const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','memory','reward','snapshot'];
 // Pontos por item cumprido. Tudo nasce normal.
 const CV_WEIGHTS = ['leve' => 5, 'normal' => 10, 'pesado' => 20];
 const CV_CARD_COLORS = ['amarelo','azul','verde','rosa','branco'];
@@ -64,6 +64,8 @@ function cv_details(string $kind, array $d, array $old = []): array {
         // Peso na pontuação. Forms that do not show it keep the stored one.
         $out['weight'] = cv_enum($d['weight'] ?? ($old['weight'] ?? 'normal'), array_keys(CV_WEIGHTS));
         if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
+        // Dias trocados de um compromisso que se repete: só cv_reschedule muda.
+        if (!empty($old['moves'])) $out['moves'] = $old['moves'];
     }
     // Meta do ano vive o ano todo; objetivo nasce a qualquer hora, com prazo.
     if ($kind === 'goal') {
@@ -84,6 +86,21 @@ function cv_details(string $kind, array $d, array $old = []): array {
     if ($kind === 'meal') {
         $out['meal'] = cv_enum($d['meal'] ?? 'almoco',['cafe','almoco','lanche','jantar','outro']);
         $out['reflection'] = cv_text($d['reflection'] ?? '',8000);
+        // Besteira: alimenta o calendário dos dias limpos.
+        $junk = $d['junk'] ?? ($old['junk'] ?? false);
+        if (!is_bool($junk)) cv_fail('Informe junk como verdadeiro ou falso.');
+        $out['junk'] = $junk;
+    }
+    // Uma recompensa tem preço em pontos; cada troca fica registrada com a data.
+    if ($kind === 'reward') {
+        $out['price'] = cv_int($d['price'] ?? ($old['price'] ?? 0), 1, 1000000);
+        $out['redeemed'] = $old['redeemed'] ?? [];
+    }
+    // Foto do patrimônio: quanto havia em cada conta naquele dia.
+    if ($kind === 'snapshot') {
+        $accounts = $d['accounts'] ?? ($old['accounts'] ?? []);
+        if (!is_array($accounts) || !$accounts || count($accounts) > 30) cv_fail('Informe de 1 a 30 contas.');
+        $out['accounts'] = array_map(fn($a) => is_array($a) ? ['name' => cv_text($a['name'] ?? '', 80) ?: cv_fail('Conta sem nome.'), 'type' => cv_enum($a['type'] ?? 'conta', ['conta','investimento']), 'amount_cents' => cv_int($a['amount_cents'] ?? -1, 0, 99999999999)] : cv_fail('Conta inválida.'), array_values($accounts));
     }
     // A board card keeps where it sits and what it mirrors; its text lives in notes.
     if ($kind === 'card') {
@@ -107,6 +124,10 @@ function cv_done(array $r, string $day): bool {
 }
 function cv_due(array $r, string $day): bool {
     $d = $r['details'];
+    $moves = $d['moves'] ?? [];
+    // Trocado para este dia vale aqui; trocado ou folgado a partir deste dia, não.
+    if ($moves && in_array($day, $moves, true)) return true;
+    if (isset($moves[$day])) return false;
     if ($r['day'] !== '' && $r['day'] > $day) return false;
     return match ($d['recurrence'] ?? 'once') {
         'daily' => true,
@@ -123,7 +144,7 @@ function cv_save(string $user, array $input, string $source = 'web'): array {
     if ($old && $old['status'] === 'archived') cv_fail('Restaure o registro antes de editar.');
     $kind = cv_enum($input['kind'] ?? '',CV_KINDS);
     if ($old && $old['kind'] !== $kind) cv_fail('O tipo do registro não pode mudar.');
-    $day = cv_day($input['day'] ?? date('Y-m-d'), in_array($kind,['task','note','goal','habit','workout','card'],true));
+    $day = cv_day($input['day'] ?? date('Y-m-d'), in_array($kind,['task','note','goal','habit','workout','card','memory','reward'],true));
     // Money is organised by month, so the stored day is always the first of it.
     if ($kind === 'transaction') $day = substr($day,0,7) . '-01';
     if (!is_array($input['details'] ?? [])) cv_fail('Detalhes inválidos.');
@@ -182,6 +203,37 @@ function cv_mark(string $user, array $input, string $source = 'web', bool $archi
         cv_db()->commit();
     } catch (Throwable $e) { cv_db()->rollBack(); throw $e; }
     return cv_get($user,$old['id']);
+}
+
+// Muda um dia de um compromisso que se repete: "terça não deu, faço na quarta",
+// ou folga ($to vazio). O dia de origem some da conta, o de destino entra.
+function cv_reschedule(string $user, array $input, string $source = 'web'): array {
+    $old = cv_get($user, cv_text($input['id'] ?? '', 40));
+    $version = cv_int($input['revision'] ?? 0, 1, PHP_INT_MAX);
+    if (!in_array($old['kind'], ['task','habit','workout'], true) || ($old['details']['recurrence'] ?? 'once') === 'once' || $old['status'] === 'archived') cv_fail('Só compromissos que se repetem mudam de dia assim. Para os outros, edite a data.');
+    $from = cv_day($input['from'] ?? '');
+    $to = cv_day($input['to'] ?? '', true);
+    $details = $old['details']; $moves = $details['moves'] ?? [];
+    $undo = !empty($input['undo']);
+    if ($undo) unset($moves[$from]);
+    else {
+        if (isset($moves[$from])) cv_fail('Este dia já foi trocado. Desfaça a troca antes.');
+        if (!cv_due($old, $from)) cv_fail('Este compromisso não cai nesse dia.');
+        if ($to !== '' && ($to === $from || cv_due($old, $to))) cv_fail('Escolha um dia em que ele ainda não esteja marcado.');
+        $moves[$from] = $to;
+        // Feito no dia de origem não pode ficar pendurado num dia que não vale mais.
+        $details['completed_dates'] = array_values(array_diff($details['completed_dates'] ?? [], [$from]));
+    }
+    ksort($moves);
+    if ($moves) $details['moves'] = $moves; else unset($details['moves']);
+    cv_db()->beginTransaction();
+    try {
+        $stmt = cv_query('UPDATE cv_records SET details=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=? AND revision=?', [json_encode($details, JSON_UNESCAPED_UNICODE), cv_now(), $old['id'], $user, $version]);
+        if ($stmt->rowCount() !== 1) cv_fail('Este registro mudou. Atualize a tela.', 409);
+        cv_audit($user, 'record.reschedule', $old['id'], $source);
+        cv_db()->commit();
+    } catch (Throwable $e) { cv_db()->rollBack(); throw $e; }
+    return cv_get($user, $old['id']);
 }
 
 function cv_summary(string $user, string $month): array {

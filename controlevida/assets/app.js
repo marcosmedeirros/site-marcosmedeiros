@@ -53,7 +53,10 @@ async function refresh() {
 const records = kind => S.records.filter(r=>r.kind===kind);
 const inOrder = list => [...list].sort((a,b)=>((a.details.order??0)-(b.details.order??0))||(a.created_at||'').localeCompare(b.created_at||''));
 const done = (r,day=S.day) => r.details.recurrence && r.details.recurrence!=='once' ? (r.details.completed_dates||[]).includes(day) : r.status==='done';
+// A day moved away (or taken off) leaves; the day it moved to joins. Same rule as cv_due.
+const moved = (r,day) => { const m=r.details.moves||{}; return Object.values(m).includes(day) ? true : (day in m ? false : null); };
 const due = (r,day=S.day) => {
+  const mv=moved(r,day); if(mv!==null) return mv;
   if(r.day && r.day>day) return false;
   const d=r.details;
   if(d.recurrence==='daily') return true;
@@ -96,6 +99,7 @@ function dashboard() {
 function toolbar(filters,search=true) { return `<div class="list-toolbar">${filters.length?`<div class="segments">${filters.map(([v,l])=>`<button class="${S.filter===v?'active':''}" data-filter="${v}">${l}</button>`).join('')}</div>`:''}${search?`<label class="search">${icon('search')}<input id="search" type="search" placeholder="Buscar registros" value="${esc(S.search)}" aria-label="Buscar registros"></label>`:''}</div>`; }
 // Each task sits in exactly one weekday column; undated and overdue ones wait in "Sem dia".
 function onBoardDay(r,day) {
+  const mv=moved(r,day); if(mv!==null) return mv;
   const d=r.details;
   if(d.recurrence==='daily') return true;
   if(d.recurrence==='weekly') return (d.weekdays||[]).includes(weekday(day));

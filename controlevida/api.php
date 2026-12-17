@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/server/legacy.php';
 require_once __DIR__ . '/server/statement.php';
-require_once __DIR__ . '/server/score.php';
+require_once __DIR__ . '/server/tools.php';
 cv_headers();
 try {
     cv_session();
@@ -21,7 +21,7 @@ try {
         setcookie(session_name(),'',cv_cookie(1));
         cv_json(['ok'=>true]);
     }
-    if ($action === 'bootstrap') cv_json(['ok'=>true,'data'=>['user'=>$user,'today'=>date('Y-m-d'),'records'=>cv_list($uid),'settings'=>cv_settings_safe(cv_settings($uid)),'csrf'=>$_SESSION['csrf'],'mcp_url'=>cv_resource(),'score'=>cv_score($uid)]]);
+    if ($action === 'bootstrap') cv_json(['ok'=>true,'data'=>['user'=>$user,'today'=>date('Y-m-d'),'records'=>cv_list($uid),'settings'=>cv_settings_safe(cv_settings($uid)),'csrf'=>$_SESSION['csrf'],'mcp_url'=>cv_resource(),'score'=>cv_score($uid),'wallet'=>cv_wallet($uid)]]);
     if ($action === 'list') cv_json(['ok'=>true,'data'=>cv_list($uid,$input)]);
     if ($action === 'score') cv_json(['ok'=>true,'data'=>cv_score($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null)]);
     if ($action === 'goals') cv_json(['ok'=>true,'data'=>cv_goals($uid,is_string($_GET['year'] ?? null) ? $_GET['year'] : date('Y'))]);
@@ -31,6 +31,13 @@ try {
     elseif ($action === 'import' && $post) $data = cv_import_snapshot($uid,$input);
     elseif ($action === 'statement_preview' && $post) $data = ['rows' => cv_statement_parse($uid, cv_text($input['csv'] ?? '', 400000))];
     elseif ($action === 'statement_import' && $post) $data = cv_statement_import($uid, $input['rows'] ?? []);
+    elseif ($action === 'reschedule' && $post) $data = cv_reschedule($uid,$input);
+    elseif ($action === 'redeem' && $post) $data = cv_redeem($uid,$input);
+    elseif ($action === 'season' && $post) { $data = cv_settings($uid); $data['season_start'] = cv_day($input['season_start'] ?? ''); cv_save_settings($uid,$data); $data = ['season_start'=>$data['season_start']]; }
+    elseif ($action === 'wallet') $data = cv_wallet($uid);
+    elseif ($action === 'networth') $data = cv_networth($uid);
+    elseif ($action === 'brief') $data = cv_brief($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null);
+    elseif ($action === 'junk') $data = cv_junk_days($uid,cv_day($_GET['from'] ?? ''),cv_day($_GET['to'] ?? ''));
     elseif ($action === 'migrate' && $post) $data = cv_migrate_legacy($uid);
     elseif ($action === 'settings' && $post) {
         $data = cv_settings($uid);
