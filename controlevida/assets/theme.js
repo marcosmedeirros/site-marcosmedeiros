@@ -4,11 +4,11 @@
   var T = window.CV_THEMES = {
     padrao: ['Padrão', 'Preto, com brilho', '#000000', false, true],
     suico: ['Suíço', 'Claro, grade e fios', '#f3f4f2', true, true],
-    placar: ['Placar', 'Números gigantes', '#0e0f13', false, false],
-    bento: ['Bento', 'Blocos coloridos', '#eeedf3', true, false],
-    gamer: ['Gamer', 'HUD e missões', '#0c0719', false, false],
-    minimalista: ['Minimalista', 'Só o essencial', '#fcfcfb', true, false],
-    caderno: ['Caderno', 'Feito à mão', '#fbfbf7', true, false],
+    placar: ['Placar', 'Números gigantes', '#0e0f13', false, true],
+    bento: ['Bento', 'Blocos coloridos', '#eeedf3', true, true],
+    gamer: ['Gamer', 'HUD e missões', '#0c0719', false, true],
+    minimalista: ['Minimalista', 'Só o essencial', '#fcfcfb', true, true],
+    caderno: ['Caderno', 'Feito à mão', '#fbfbf7', true, true],
     creme: ['Creme', 'Preto e creme', '#0b0a09', false, true]
   };
   var apply = window.cvTheme = function (t, keep) {

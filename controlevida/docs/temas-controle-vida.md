@@ -54,8 +54,11 @@ O tema Creme (preto e creme) é anterior a esta lista e continua disponível.
 
 ## Andamento
 
-- Prontos: Padrão, Suíço (e o Creme).
-- A fazer, um por vez: Placar, Bento, Gamer, Minimalista, Caderno.
+- Prontos: os sete (Padrão, Suíço, Placar, Bento, Gamer, Minimalista, Caderno) e o Creme.
+- Conferidos logado em 375px e em 1440px: Hoje, marcar hábito, chat, Agenda, Fit, Dinheiro, Você e Ajustes.
+- No Bento os blocos de cor seguem a parte do dia (manhã amarelo, dia coral, noite lilás), porque o Hoje agrupa os hábitos assim e não por área.
+- No Minimalista os pontos de cada hábito não aparecem na linha (só o total do dia), como no desenho.
+- As fontes de cada tema só são baixadas quando o tema é usado; o service worker guarda para funcionar sem internet.
 
 ## Módulos
 
