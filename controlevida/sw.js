@@ -1,4 +1,4 @@
-const CACHE = 'controlevida-static-v17';
+const CACHE = 'controlevida-static-v18';
 const STATIC = ['/controlevida/assets/app.css','/controlevida/assets/app.js','/controlevida/assets/vendor/lucide.min.js','/controlevida/offline.html','/controlevida/assets/icons/icon-192.png','/controlevida/assets/icons/icon-512.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(STATIC)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(Promise.all([caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('controlevida-') && k !== CACHE).map(k => caches.delete(k)))), self.clients.claim()])));
