@@ -176,6 +176,44 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal((await res.json()).data.length,0);
     assert.equal((await request(`${base}/photos.php?action=file&id=${fotos[0].id}`)).status,404,'and the file goes with it');
   });
+  await t.test('wardrobe: pieces with a photo, a name and a category, private like every photo',async()=>{
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+    const envia=(bytes,tipo,campos={},token=csrf)=>{
+      const form=new FormData();
+      form.append('foto',new Blob([bytes],{type:tipo}),'peca');
+      for(const [k,v] of Object.entries(campos))form.append(k,v);
+      return request(`${base}/closet.php?action=upload`,{method:'POST',headers:{'X-CSRF-Token':token},body:form});
+    };
+    const manda=(acao,corpo)=>request(`${base}/closet.php?action=${acao}`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(corpo)});
+    assert.equal((await fetch(`${base}/closet.php?action=list`)).status,401,'no session, no wardrobe');
+    assert.equal((await envia(png,'image/png',{},'errado')).status,403,'the upload needs the form token');
+    assert.equal((await envia(Buffer.from('nao sou uma imagem'),'text/plain')).status,400,'only real images');
+    assert.equal((await envia(png,'image/png',{category:'inventada'})).status,400,'only known categories');
+    assert.equal((await(await request(`${base}/closet.php?action=list`)).json()).data.length,0,'a refused upload leaves nothing behind');
+    let res=await envia(png,'image/png',{category:'calcado'});
+    assert.equal(res.status,200);
+    await envia(png,'image/png');
+    let pecas=(await(await request(`${base}/closet.php?action=list`)).json()).data;
+    assert.equal(pecas.length,2);
+    const tenis=pecas.find(p=>p.category==='calcado'), solta=pecas.find(p=>p.category==='');
+    assert.ok(tenis&&solta,'the category chosen at upload is kept, and none is allowed');
+    for(const tamanho of ['','&size=thumb']) {
+      res=await request(`${base}/closet.php?action=file&id=${tenis.id}${tamanho}`);
+      assert.equal(res.status,200);
+      assert.ok(res.headers.get('content-type').startsWith('image/'));
+      assert.ok((await res.arrayBuffer()).byteLength>0,'the bytes come back');
+    }
+    assert.equal((await fetch(`${base}/closet.php?action=file&id=${tenis.id}`)).status,401,'only to whoever is signed in');
+    res=await manda('update',{id:solta.id,name:'Polo preta',category:'cima'});
+    pecas=(await res.json()).data;
+    assert.deepEqual(pecas.find(p=>p.id===solta.id).name+'|'+pecas.find(p=>p.id===solta.id).category,'Polo preta|cima');
+    assert.equal((await manda('update',{id:'naoexiste',name:'x',category:''})).status,404);
+    const guardados=(await(await api('bootstrap')).json()).data.records;
+    assert.ok(!guardados.some(r=>r.id===tenis.id),'a piece is not a record, so no feed or tool can reach it');
+    for(const p of pecas)res=await manda('delete',{id:p.id});
+    assert.equal((await res.json()).data.length,0);
+    assert.equal((await request(`${base}/closet.php?action=file&id=${tenis.id}`)).status,404,'and the file goes with it');
+  });
   await t.test('Strava import ticks the plan, keeps the secret and never repeats itself',async()=>{
     // The credentials go in through the site, so the browser must never get the secret back.
     let res=await request(`${base}/strava.php?route=credentials`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({client_id:'  12345 ',client_secret:'s'.repeat(40)})});

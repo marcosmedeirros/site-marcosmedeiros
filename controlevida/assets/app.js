@@ -49,7 +49,7 @@ const areas = {pessoal:'Pessoal',casa:'Casa',trabalho:'Trabalho'};
 const lifeAreas = {corpo:['Corpo','heart-pulse'],mente:['Mente','brain'],pessoal:['Pessoal','user-round'],casa:['Casa','house'],dinheiro:['Dinheiro','wallet'],trabalho:['Trabalho','briefcase']};
 const weights = {leve:5,normal:10,pesado:20};
 const WEEK_BONUS = 100;
-const S = {records:[],cards:[],side:[],board:{x:40,y:40,zoom:1},settings:{categories:[]},today:localDate(),day:localDate(),month:localDate().slice(0,7),week:weekStart(localDate()),view:'today',agendaTab:'semana',youTab:'progresso',csrf:'',search:'',filter:'all',user:null,editing:null,archived:[],draft:'',fx:null};
+const S = {records:[],cards:[],side:[],board:{x:40,y:40,zoom:1},settings:{categories:[]},today:localDate(),day:localDate(),month:localDate().slice(0,7),week:weekStart(localDate()),view:'today',agendaTab:'semana',youTab:'progresso',closetCat:'all',csrf:'',search:'',filter:'all',user:null,editing:null,archived:[],draft:'',fx:null};
 
 let toastTimer;
 function toast(message,undo) {
@@ -522,9 +522,48 @@ function notasTab() {
 function memoriaTab() {
   return `<p class="lead">Isto é tudo que o assistente sabe sobre você. Edite ou apague o que quiser, ou diga no chat “lembra que…”.</p><div class="stack">${side('memory').map(r=>`<div class="memory">${icon('brain')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${r.details.notes?`<small>${esc(r.details.notes)}</small>`:''}</button>${iconButton('x',`Esquecer: ${r.title}`,`data-archive="${r.id}"`)}</div>`).join('')||empty('Ele ainda não guardou nada.')}</div><button type="button" class="secondary" data-new="memory">${icon('plus')}Ensinar algo</button>`;
 }
+/* Guarda-roupa: uma foto por peça, com nome e categoria. */
+const closetCats = {cima:'Parte de cima',baixo:'Parte de baixo',calcado:'Calçados',casaco:'Casacos',acessorio:'Acessórios',outro:'Outros'};
+const pieceSrc = (r,thumb) => `closet.php?action=file&id=${r.id}${thumb?'&size=thumb':''}`;
+async function closetApi(action,body) {
+  const form=body instanceof FormData, res=await fetch(`closet.php?action=${action}`,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'X-CSRF-Token':S.csrf,...(form?{}:{'Content-Type':'application/json'})}:{},body:body?(form?body:JSON.stringify(body)):undefined});
+  const data=await res.json(); if(!data.ok)throw new Error(data.error||'Não foi possível abrir o guarda-roupa.'); return data.data;
+}
+async function loadCloset() { try { S.closet=await closetApi('list'); } catch(e) { S.closet=[]; toast(e.message); } if(S.view==='you'&&S.youTab==='roupas')render(); }
+function roupasTab() {
+  if(!S.closet)return '<p class="loading">Abrindo o guarda-roupa...</p>';
+  const all=S.closet, count=c=>all.filter(r=>r.category===c).length, loose=count('');
+  if(S.closetCat!=='all'&&!count(S.closetCat==='none'?'':S.closetCat))S.closetCat='all';
+  const cat=S.closetCat, list=cat==='all'?all:all.filter(r=>r.category===(cat==='none'?'':cat));
+  const chip=(key,label,n)=>`<button type="button" class="chip ${cat===key?'on':''}" aria-pressed="${cat===key}" data-closet-cat="${key}">${label}<small>${n}</small></button>`;
+  const chips=all.length?`<div class="chips closet-chips">${chip('all','Todas',all.length)}${Object.entries(closetCats).filter(([k])=>count(k)).map(([k,l])=>chip(k,l,count(k))).join('')}${loose?chip('none','Sem categoria',loose):''}</div>`:'';
+  const add=`<label class="primary file-label">${icon('plus')}Adicionar peças<input type="file" id="closet-file" accept="image/jpeg,image/png,image/webp" multiple></label>`;
+  const hint=loose&&cat==='all'?`<p class="muted small closet-hint">${plural(loose,'peça ainda sem categoria','peças ainda sem categoria')}. Toque numa peça para dar nome e categoria.</p>`:'';
+  const grid=list.length?`<div class="closet">${list.map(r=>`<button type="button" class="piece" data-piece="${r.id}"><img src="${pieceSrc(r,true)}" alt="${esc(r.name||closetCats[r.category]||'Peça')}" loading="lazy" width="200" height="200">${r.name?`<span>${esc(r.name)}</span>`:''}</button>`).join('')}</div>`
+    :'<div class="empty"><p>Seu guarda-roupa começa aqui. Escolha várias fotos de uma vez; fundo branco ou recortado fica melhor.</p></div>';
+  return `<div class="bar-line closet-bar">${add}<span class="muted small">${all.length?plural(all.length,'peça','peças'):''}</span></div>${chips}${hint}${grid}`;
+}
+function pieceSheet(id) {
+  const r=(S.closet||[]).find(x=>x.id===id); if(!r)return;
+  sheet(r.name||'Peça',`<div class="piece-view"><img src="${pieceSrc(r)}" alt=""></div><form id="piece-form"><input type="hidden" name="piece" value="${r.id}">${input('name','Nome','text',r.name,'maxlength="80" placeholder="Opcional. Ex.: Polo preta"')}${select('category','Categoria',{'':'Sem categoria',...closetCats},r.category)}<div class="actions"><button type="button" class="secondary danger" data-piece-delete="${r.id}">Apagar</button><button type="submit" class="primary">Salvar</button></div></form>`,true);
+}
+async function addPieces(files) {
+  const cat=closetCats[S.closetCat]?S.closetCat:''; let ok=0, bad='';
+  status('saving');
+  for(const f of files) {
+    try {
+      if(f.size>12582912)throw new Error('imagem maior que 12 MB');
+      const body=new FormData(); body.append('foto',f); body.append('category',cat);
+      S.closet=await closetApi('upload',body); ok++;
+      if(files.length>1)toast(`Enviando ${ok} de ${files.length}...`);
+    } catch(e) { bad=e.message; }
+  }
+  status(''); render();
+  toast(bad?`${plural(ok,'peça guardada','peças guardadas')}, ${files.length-ok} não: ${bad}`:plural(ok,'peça guardada','peças guardadas')+(cat?` em ${closetCats[cat]}.`:'.'));
+}
 function youView() {
-  const list=[['progresso','Progresso'],['metas','Metas'],['loja','Recompensas'],['notas','Notas'],['memoria','Memória']], needs=['progresso','metas'].includes(S.youTab);
-  const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,notas:notasTab,memoria:memoriaTab}[S.youTab]();
+  const list=[['progresso','Progresso'],['metas','Metas'],['loja','Recompensas'],['roupas','Roupas'],['notas','Notas'],['memoria','Memória']], needs=['progresso','metas'].includes(S.youTab);
+  const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,roupas:roupasTab,notas:notasTab,memoria:memoriaTab}[S.youTab]();
   const links=`${iconButton('history','Histórico','data-view="history"')}${iconButton('settings-2','Ajustes','data-view="settings"')}`;
   return `<header class="top you-top"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="56" height="56"><div class="top-title"><h1>${esc(S.user.name)}</h1><p>${num(S.wallet?.balance||0)} pontos</p></div><div class="top-side">${links}</div></header>${tabs('you-tab',S.youTab,list)}${body}`;
 }
@@ -639,6 +678,7 @@ function render() {
   $('#bottom-nav').innerHTML=mainViews.map(k=>navItem(k,'tab-item')).join('');
   main.innerHTML=renderers[S.view]();
   hydrate(main); icons();
+  $$('.tabs .on,.closet-chips .on',main).forEach(el=>{const p=el.parentElement,a=el.getBoundingClientRect(),b=p.getBoundingClientRect();if(a.left<b.left||a.right>b.right)p.scrollLeft+=a.left-b.left-(b.width-a.width)/2;});
   if(entering) {
     const back=order.indexOf(S.view)<order.indexOf(S.drawn);
     main.classList.remove('enter','enter-back'); void main.offsetWidth; main.classList.add(back?'enter-back':'enter');
@@ -647,6 +687,7 @@ function render() {
   if(focus)$(focus)?.focus({preventScroll:true});
   if(S.view==='settings')loadConnections();
   if(S.view==='progress'&&!S.photos)loadPhotos();
+  if(S.view==='you'&&S.youTab==='roupas'&&!S.closet)loadCloset();
   if((!S.game||S.gameStale)&&(S.view==='you'||(S.view==='today'&&wide.matches)))loadGame();
   if(S.view==='miro')mountBoard();
   if(S.view==='chat'||S.view==='miro'||!roomy.matches||!$('#chat-side').childElementCount)paintChat();
@@ -1002,6 +1043,10 @@ const actions = {
   backup:async()=>download(JSON.stringify(await api('export'),null,2),`controlevida-${S.today}.json`,'application/json'),
   migrate:async b=>{b.disabled=true;try{const r=await api('migrate',{});await refresh();toast(importSummary(r.finance.new_records,r));}finally{b.disabled=false;}},
   strava:runStrava,
+  closetCat:b=>{S.closetCat=b.dataset.closetCat;render();},
+  piece:b=>pieceSheet(b.dataset.piece),
+  pieceDelete:b=>sheet('Apagar esta peça?',`<p class="muted">A foto sai do servidor e não volta.</p><div class="actions"><button type="button" class="secondary danger" data-piece-yes="${b.dataset.pieceDelete}">Apagar</button><button type="button" class="primary close-dialog">Manter</button></div>`),
+  pieceYes:async b=>{S.closet=await closetApi('delete',{id:b.dataset.pieceYes});closeSheet();render();toast('Peça apagada.');},
   photoDelete:b=>sheet('Apagar esta foto?',`<p class="muted">Ela sai do servidor e não volta.</p><div class="actions"><button type="button" class="secondary danger" data-photo-yes="${b.dataset.photoDelete}">Apagar</button><button type="button" class="primary close-dialog">Manter</button></div>`),
   photoYes:async b=>{S.photos=await photoApi('delete',{id:b.dataset.photoYes});closeSheet();render();toast('Foto apagada.');},
   logout:async()=>{await api('logout',{});showLogin();location.reload();},
@@ -1027,6 +1072,7 @@ document.addEventListener('change',async event=>{
     if(el.dataset.moveDate&&el.value)await moveDay(el.dataset.moveDate,el.dataset.from,el.value);
     if(el.name==='pick')countStatement();
     if(!file)return;
+    if(el.id==='closet-file')await addPieces([...el.files]);
     if(el.id==='photo-file'){if(file.size>12582912)throw new Error('Imagem muito grande. O limite é 12 MB.');status('saving');const body=new FormData();body.append('foto',file);body.append('day',S.today);S.photos=await photoApi('upload',body);status('');render();toast('Foto guardada.');}
     if(el.id==='import-file'){if(file.size>5000000)throw new Error('Arquivo muito grande.');const r=await api('import',JSON.parse(await file.text()));await refresh();toast(importSummary(r.new_records,r.state));}
     if(el.id==='statement-file'){S.statement=(await api('statement_preview',{csv:await file.text()})).rows;statementPreview();}
@@ -1055,6 +1101,7 @@ const forms = {
   'assistant-form':async(form,fd)=>{const body={chat_only:fd.get('chat_only')==='on'};if(fd.get('api_key'))body.api_key=String(fd.get('api_key')).trim();await api('assistant',body);await refresh();paintChat();toast('Assistente atualizado.');},
   'vacation-form':async(form,fd)=>{await api('vacation',{on:true,from:fd.get('from'),to:fd.get('to'),kinds:fd.getAll('kinds')});await refresh(true);toast('Férias marcadas. Bom descanso!');},
   'reminders-form':async(form,fd)=>{S.settings.reminders=await api('reminders',{on:true,morning:fd.get('morning'),evening:fd.get('evening'),weekly:fd.get('weekly')==='on'});toast('Horários salvos.');},
+  'piece-form':async(form,fd)=>{S.closet=await closetApi('update',{id:fd.get('piece'),name:String(fd.get('name')||'').trim(),category:fd.get('category')});closeSheet();render();toast('Peça salva.');},
   'budget-form':async(form,fd)=>{const b={};for(const [k,v] of fd.entries())if(k.startsWith('b:')&&String(v).trim())b[k.slice(2)]=cents(v);S.settings.budgets=await api('budgets',{budgets:b});closeSheet();render();toast('Orçamento salvo.');},
   'settings-form':async(form,fd)=>{await api('settings',{initial_balance_cents:cents(fd.get('balance')),categories:fd.get('categories').split('\n').map(s=>s.trim()).filter(Boolean)});await refresh();toast('Ajustes salvos.');},
   'season-form':async(form,fd)=>{await api('season',{season_start:fd.get('season_start')});await refresh();toast('Início da temporada atualizado.');}
