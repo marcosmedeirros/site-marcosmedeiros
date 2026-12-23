@@ -71,6 +71,17 @@ try {
         $data['categories'] = array_values(array_unique(array_filter(array_map(fn($v)=>cv_text($v,80),$input['categories']))));
         cv_save_settings($uid,$data);
     }
+    // Aparência e módulos: só o que a tela mostra. Nenhum dado é apagado ao desligar um módulo.
+    elseif ($action === 'prefs' && $post) {
+        $data = cv_settings($uid);
+        if (array_key_exists('theme',$input)) $data['theme'] = cv_enum($input['theme'] ?? '',CV_THEMES);
+        if (array_key_exists('modules_off',$input)) {
+            if (!is_array($input['modules_off']) || count($input['modules_off']) > count(CV_MODULES)) cv_fail('Módulos inválidos.');
+            $data['modules_off'] = array_values(array_unique(array_map(fn($m)=>cv_enum($m,CV_MODULES),$input['modules_off'])));
+        }
+        cv_save_settings($uid,$data);
+        $data = ['theme'=>$data['theme'] ?? 'padrao','modules_off'=>$data['modules_off'] ?? []];
+    }
     elseif ($action === 'link' && $post) {
         $name = cv_enum($input['name'] ?? '',['calendar','widget','atalhos']);
         if (!is_bool($input['enable'] ?? null)) cv_fail('Informe enable como verdadeiro ou falso.');

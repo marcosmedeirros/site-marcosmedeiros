@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/core.php';
 
+const CV_THEMES = ['padrao','creme','suico','placar','bento','gamer','minimalista','caderno'];
+const CV_MODULES = ['agenda','assistente','treino','alimentacao','dinheiro','metas','recompensas','roupas','notas','evolucao'];
 const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot','session','measure'];
 // The board's post-its are records like any other; the assistant keeps to the diary kinds.
 const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','memory','reward','snapshot'];

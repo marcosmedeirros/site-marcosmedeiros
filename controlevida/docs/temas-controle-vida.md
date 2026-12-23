@@ -1,0 +1,64 @@
+# Controle Vida — temas trocáveis (base de design)
+
+Canvas com as telas: https://claude.ai/code/artifact/24ee8a16-b51e-4005-9fb5-796443fa841a
+(linha "Temas do app" + artboards B, C e D da linha de cima; o artboard "Desktop" mostra a Agenda no PC no tema Suíço).
+
+## A ideia
+
+O app ganha vários temas. As abas, os dados e as funções são sempre os mesmos
+(Hoje · Agenda · Assistente · Fit · Dinheiro, e Você no avatar). O tema muda só a cara:
+cor, tipografia, forma e o arranjo dos blocos. A troca fica em **Você → Temas**.
+
+## Como está implementado
+
+- `assets/theme.js` roda no `<head>`, antes do primeiro desenho: lê `cv-theme` do `localStorage`, põe
+  `data-theme` no `<html>` (e `data-light` nos temas claros) e acerta `theme-color` e `color-scheme`.
+  É também a lista de temas (`window.CV_THEMES`), com a marca de quais já estão prontos.
+- `assets/themes.css` tem as fontes (`@font-face`), a tela Temas, a base comum dos temas claros
+  (`:root[data-light]`) e um bloco por tema, que redefine as variáveis de `app.css` e rearruma os blocos.
+- O HTML dos renderers é o mesmo em todos os temas. Ganchos usados pelo CSS: `.group.of-habits`,
+  `[data-kind]` na linha, `h1.long` em títulos compridos, `.nav-<tela>` nos itens de navegação.
+- A escolha fica na conta (`settings.theme`, ação `prefs` da API) e é espelhada no aparelho.
+- Fontes em `assets/fonts/`, com as licenças em `assets/fonts/LICENCAS.md`; entram no cache do service worker.
+- Em todos: `prefers-reduced-motion`, foco visível, alvo de toque de 44px ou mais e contraste AA.
+
+## Tokens por tema
+
+| Tema | Fundo | Superfície | Texto | Texto 2 | Destaque | Feito | Raio | Fonte de números/títulos | Fonte de texto |
+|---|---|---|---|---|---|---|---|---|---|
+| Padrão | `#000000` | `#0d0f12` | `#f5f7fa` | `#aab2be` | `#36b6ff` (brilho) | `#3df08c` (brilho) | 22px, pílulas | DIN Alternate / Bahnschrift | sistema |
+| Suíço | `#f3f4f2` | `#ffffff` | `#111111` | `#5c605a` | `#1f3fff` | bloco `#111111` com texto branco | 0 | Inter Tight 800 | Inter Tight |
+| Placar | `#0e0f13` | `#191b22` | `#ffffff` | `#a3a7b3` | `#e6ff3d` | bloco `#e6ff3d` com texto `#0e0f13` | 6px | Barlow Condensed 700/800 itálico | Barlow |
+| Bento | `#eeedf3` | `#ffffff` | `#1b1a22` | `#56546a` | `#ffd35c` | pílula `#1b1a22` com texto branco | 26px | Bricolage Grotesque 800 | DM Sans |
+| Gamer | `#0c0719` | `#1a1030` | `#f4efff` | `#b9a8e6` | `#ff3df0` | bloco `#3df0ff` com texto `#0c0719` | 0, borda 2px, sombra dura 5px | Press Start 2P / Silkscreen | Space Grotesk |
+| Minimalista | `#fcfcfb` | — | `#1a1a1a` | `#666666` | nenhum | ponto preenchido `#1a1a1a` | 0 | Inter 200 | Inter 400 |
+| Caderno | `#fbfbf7` + grade de pontos `#c3c9d6` | — | `#2b2b2b` | `#4a4a4a` | tinta `#1d3fa8` | marca-texto `#ffe45c` + riscado | irregular 4–7px | Caveat 700 | Patrick Hand |
+
+Cores extras:
+- Bento, um bloco por área: Manhã `#ffd35c`, Corpo `#ffa594`, Mente `#c3b4ff`, Casa `#ffffff`, Dinheiro `#a9e08a`, herói `#1b1a22`.
+- Gamer: barra do dia `#ff3df0`, barra da semana `#3df0ff`, trilho `#34265c`, loja `#ffd23d`.
+- Placar: bordas `#343743`.
+- Suíço: fios `#111111` (fortes) e `#c9ccc6` (fracos).
+
+O tema Creme (preto e creme) é anterior a esta lista e continua disponível.
+
+## Arranjo do Hoje em cada tema
+
+- **Padrão:** anel de pontos + barra da semana num cartão; hábitos em pílulas, 2 colunas.
+- **Suíço:** título enorme, pontos à direita; hábitos em grade 3×3 com fios; tarefas em lista.
+- **Placar:** número gigante itálico + barras por dia; hábitos em blocos de 2 colunas que acendem.
+- **Bento:** blocos coloridos por área, com os hábitos dentro de cada um.
+- **Gamer:** HUD com barras segmentadas; hábitos como "missões" em blocos de borda dura.
+- **Minimalista:** lista simples com ponto; um número fino; abas só em texto.
+- **Caderno:** lista de caderno com caixinha desenhada, riscado e marca-texto.
+
+## Andamento
+
+- Prontos: Padrão, Suíço (e o Creme).
+- A fazer, um por vez: Placar, Bento, Gamer, Minimalista, Caderno.
+
+## Módulos
+
+Em Ajustes → Módulos dá para desligar partes do app: Agenda, Assistente, Treino, Alimentação, Dinheiro,
+Metas, Recompensas, Guarda-roupa, Notas e Evolução. Desligar só tira das telas e dos menus; os dados
+continuam guardados (`settings.modules_off`, pela mesma ação `prefs`).

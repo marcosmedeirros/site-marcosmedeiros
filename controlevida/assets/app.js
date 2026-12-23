@@ -4,16 +4,15 @@ const $$ = (q, root = document) => [...root.querySelectorAll(q)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 const icons = () => window.lucide?.createIcons();
-// Tema: fica guardado neste aparelho.
-const themes = {padrao:['Padrão','Colorido, com brilho','#000000'],creme:['Creme','Preto e creme, minimalista','#0b0a09']};
-const themeNow = () => { try { const t=localStorage.getItem('cv-theme'); return themes[t]?t:'padrao'; } catch { return 'padrao'; } };
-function applyTheme(t) {
-  if(!themes[t])t='padrao';
-  try { localStorage.setItem('cv-theme',t); } catch {}
-  if(t==='padrao')delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content',themes[t][2]);
-}
-applyTheme(themeNow());
+// Tema: a lista e a aplicação antes do primeiro desenho estão em theme.js. A escolha fica na conta e é espelhada no aparelho.
+const themes = window.CV_THEMES;
+const themeNow = () => { const t=document.documentElement.dataset.theme||'padrao'; return themes[t]?t:'padrao'; };
+const applyTheme = t => window.cvTheme(t,true);
+// Módulos: partes do app que dá para desligar. Some da tela; os dados ficam guardados.
+const modules = {agenda:['Agenda','calendar-days','Semana, mês e tarefas sem dia'],assistente:['Assistente','sparkles','Conversa e memória'],treino:['Treino','dumbbell','Fichas, cargas e corrida'],alimentacao:['Alimentação','utensils','Refeições, cardápio, proteína e água'],dinheiro:['Dinheiro','wallet','Gastos, entradas e patrimônio'],metas:['Metas','target','Metas do ano e marcos'],recompensas:['Recompensas','gift','Loja de pontos'],roupas:['Guarda-roupa','shirt','Peças e looks'],notas:['Notas','notebook-pen','Notas e listas'],evolucao:['Evolução','camera','Foto da semana, peso e cintura']};
+const modOn = k => !(S.settings?.modules_off||[]).includes(k);
+const viewOn = v => ({agenda:modOn('agenda'),chat:modOn('assistente'),money:modOn('dinheiro'),progress:modOn('evolucao'),fit:modOn('treino')||modOn('alimentacao')})[v]??true;
+
 const currency = cents => new Intl.NumberFormat('pt-BR', {style:'currency',currency:'BRL'}).format(cents / 100);
 const num = n => new Intl.NumberFormat('pt-BR').format(n);
 const plural = (n,one,many) => `${num(n)} ${n === 1 ? one : many}`;
@@ -81,6 +80,7 @@ async function refresh(quiet) {
     const data=await api('bootstrap'), list=data.records;
     if(S.day===S.today)S.day=data.today;
     Object.assign(S,{records:list.filter(r=>!['card',...sideKinds].includes(r.kind)),cards:list.filter(r=>r.kind==='card'),side:list.filter(r=>sideKinds.includes(r.kind)),wallet:data.wallet,score:data.score,settings:data.settings,user:data.user,today:data.today,csrf:data.csrf,mcpUrl:data.mcp_url,gameStale:true});
+    if(data.settings.theme&&data.settings.theme!==themeNow())applyTheme(data.settings.theme);
     $('#boot').hidden=true; $('#login').hidden=true; $('#shell').hidden=false; status(''); render();
   } catch(e) { status(navigator.onLine?'error':'offline'); throw e; }
 }
@@ -147,9 +147,9 @@ const pager = (label,prev,next,reset='') => `<div class="pager">${iconButton('ch
 
 function head(title,sub='',action='') {
   const w=weekTotals(S.today);
-  return `<header class="top"><div class="top-title">${sub?`<p>${esc(sub)}</p>`:''}<h1>${title}</h1></div><div class="top-side">${action}${w.possible?`<button type="button" class="hud ${w.earned>=w.target?'hit':''}" id="hud" data-go="you:loja" aria-label="${w.earned} de ${w.target} pontos nesta semana. Abrir recompensas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="9.5" pathLength="100" stroke-dasharray="${(clamp(w.earned/w.target)*100).toFixed(1)} 100" transform="rotate(-90 12 12)"/></svg><b>${num(w.earned)}</b></button>`:''}<button type="button" class="avatar" data-view="you" aria-label="Você: metas, recompensas e ajustes"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="38" height="38"></button></div></header>`;
+  return `<header class="top"><div class="top-title">${sub?`<p>${esc(sub)}</p>`:''}<h1 class="${title.length>5?'long':''}">${title}</h1></div><div class="top-side">${action}${w.possible?`<button type="button" class="hud ${w.earned>=w.target?'hit':''}" id="hud" data-go="you:loja" aria-label="${w.earned} de ${w.target} pontos nesta semana. Abrir recompensas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="9.5" pathLength="100" stroke-dasharray="${(clamp(w.earned/w.target)*100).toFixed(1)} 100" transform="rotate(-90 12 12)"/></svg><b>${num(w.earned)}</b></button>`:''}<button type="button" class="avatar" data-view="you" aria-label="Você: metas, recompensas e ajustes"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="38" height="38"></button></div></header>`;
 }
-const backHead = (title,sub,to,action='') => `<header class="top"><button type="button" class="icon-button back" data-go="${to}" aria-label="Voltar">${icon('chevron-left')}</button><div class="top-title">${sub?`<p>${esc(sub)}</p>`:''}<h1>${title}</h1></div><div class="top-side">${action}</div></header>`;
+const backHead = (title,sub,to,action='') => `<header class="top"><button type="button" class="icon-button back" data-go="${to}" aria-label="Voltar">${icon('chevron-left')}</button><div class="top-title">${sub?`<p>${esc(sub)}</p>`:''}<h1 class="${title.length>5?'long':''}">${title}</h1></div><div class="top-side">${action}</div></header>`;
 
 function meta(r,day) {
   const d=r.details, bits=[];
@@ -165,7 +165,7 @@ const areaOf = r => r.details.area||(r.kind==='workout'?'corpo':r.kind==='habit'
 function row(r,day=S.day,opts={}) {
   const ok=done(r,day), no=!ok&&missed(r,day), s=r.kind==='habit'?streakOf(r.id):null, info=meta(r,day);
   const canMove=opts.move!==false && (repeats(r)?due(r,day):['task','workout','event'].includes(r.kind));
-  return `<article class="row ${ok?'is-done':''} ${no?'is-missed':''} ${S.fx?.id===r.id?'just':''}" data-row="${r.id}" data-day="${day}" data-area="${areaOf(r)}" ${canMove?'data-can-move':''}><div class="row-in"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${info.length?`<small>${esc(info.join(' · '))}</small>`:''}</button>${s&&s.streak>1?`<span class="flame" title="Melhor marca: ${s.best}">${icon('flame')}${s.streak}</span>`:''}${canMove&&(opts.grip||r.kind!=='habit')?iconButton('calendar-clock',`Mudar ${r.title} de dia`,`data-move="${r.id}" data-from="${day}"`):''}${no?`<span class="worth miss">não fez</span>`:''}${scoresOn(r)&&!ok&&!no&&!opts.plain?`<span class="worth">+${points(r)}</span>`:''}${opts.tick===false?'':tick(r,day)}</div></article>`;
+  return `<article class="row ${ok?'is-done':''} ${no?'is-missed':''} ${S.fx?.id===r.id?'just':''}" data-row="${r.id}" data-day="${day}" data-area="${areaOf(r)}" data-kind="${r.kind}" ${canMove?'data-can-move':''}><div class="row-in"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${info.length?`<small>${esc(info.join(' · '))}</small>`:''}</button>${s&&s.streak>1?`<span class="flame" title="Melhor marca: ${s.best}">${icon('flame')}${s.streak}</span>`:''}${canMove&&(opts.grip||r.kind!=='habit')?iconButton('calendar-clock',`Mudar ${r.title} de dia`,`data-move="${r.id}" data-from="${day}"`):''}${no?`<span class="worth miss">não fez</span>`:''}${scoresOn(r)&&!ok&&!no&&!opts.plain?`<span class="worth">+${points(r)}</span>`:''}${opts.tick===false?'':tick(r,day)}</div></article>`;
 }
 
 /* ---- O Núcleo: cada coisa do dia é um pedaço do anel. Marcar acende o pedaço. ---- */
@@ -215,9 +215,9 @@ const eventLine = r => `<button type="button" class="event-line" data-edit="${r.
 function group(title,list,day,action='') {
   if(!list.length)return '';
   const n=list.filter(r=>done(r,day)).length;
-  return `<section class="group ${n===list.length?'all':''}"><header class="group-head"><h2>${title}</h2><span>${n}/${list.length}</span>${action}</header>${list.map(r=>row(r,day)).join('')}</section>`;
+  return `<section class="group ${n===list.length?'all':''} ${list.every(r=>r.kind==='habit')?'of-habits':''}"><header class="group-head"><h2>${title}</h2><span>${n}/${list.length}</span>${action}</header>${list.map(r=>row(r,day)).join('')}</section>`;
 }
-const talk = () => `<button type="button" class="talk" data-talk>${icon('sparkles')}<span>Conte o que você fez</span></button>`;
+const talk = () => !modOn('assistente')?'':`<button type="button" class="talk" data-talk>${icon('sparkles')}<span>Conte o que você fez</span></button>`;
 function welcome() {
   return `${head('Oi, '+esc(S.user.name.split(' ')[0]),'Primeiro dia')}<div class="start">${core(S.today)}<h2>Cada coisa que você faz acende um pedaço.</h2><p class="muted">Comece com um hábito que cabe no seu dia. O resto o assistente ajuda a montar.</p><button type="button" class="primary" data-new="habit">${icon('plus')}Criar o primeiro hábito</button><button type="button" class="secondary" data-talk>${icon('sparkles')}Contar para o assistente</button></div>`;
 }
@@ -477,7 +477,9 @@ async function mealPhoto(file) {
 function fitView() {
   const week=weekOf(S.week), all=records('workout'), plan=week.flatMap(d=>all.filter(r=>onBoardDay(r,d)).map(r=>({r,d})));
   const ok=plan.filter(x=>done(x.r,x.d)), minutes=ok.reduce((n,x)=>n+(x.r.details.duration_min||0),0), thisWeek=S.week===weekStart(S.today);
-  const seg=tabs('fit-tab',S.fitTab,[['treino','Treino'],['comida','Alimentação']]);
+  const parts=[['treino','Treino','treino'],['comida','Alimentação','alimentacao']].filter(x=>modOn(x[2]));
+  if(!parts.some(x=>x[0]===S.fitTab))S.fitTab=parts[0][0];
+  const seg=parts.length>1?tabs('fit-tab',S.fitTab,parts):'';
   if(S.fitTab==='comida') {
     const junk=junkMap(), range=Array.from({length:60},(_,i)=>shift(S.today,i-59)); let clean=0; for(const d of [...range].reverse()){if(junk[d])break;clean++;}
     const sweets=card('Dias sem besteira',`<p class="figure"><strong>${clean}${clean===60?'+':''}</strong><span>${clean===1?'dia limpo':'dias limpos'} seguidos</span></p>${squares(range.map(d=>({day:d,ratio:junk[d]?0:1,cls:junk[d]?'junk-day':'green',title:junk[d]?`${dayLabel(d)}: ${junk[d].join(', ')}`:`${dayLabel(d)}, limpo`})))}<p class="muted small">Quadrado aceso é dia limpo. Conta só o que foi registrado, nos últimos 60 dias.</p>`);
@@ -488,7 +490,7 @@ function fitView() {
   const today=all.find(r=>r.details.activity==='forca'&&r.details.routine&&due(r,S.today)&&!done(r,S.today)&&fit().routines.some(x=>x.id===r.details.routine));
   const go=S.train?`<button type="button" class="primary full train-go" data-train-open>${icon('play')}Continuar ${esc(S.train.name)}</button>`:today?`<button type="button" class="primary full train-go" data-ficha-start="${today.details.routine}">${icon('play')}Começar ${esc(fit().routines.find(x=>x.id===today.details.routine).name)}</button>`:'';
   const strava=S.settings.strava?.conectado;
-  const links=`<div class="links"><button type="button" class="line-link" data-view="progress">${icon('camera')}<span>Evolução: foto, peso e cintura</span>${icon('chevron-right')}</button><button type="button" class="line-link" ${strava?'data-strava="sync"':'data-view="settings"'}>${icon('activity')}<span>${strava?'Sincronizar o Strava':'Conectar o Strava'}</span>${icon('chevron-right')}</button></div>`;
+  const links=`<div class="links">${modOn('evolucao')?`<button type="button" class="line-link" data-view="progress">${icon('camera')}<span>Evolução: foto, peso e cintura</span>${icon('chevron-right')}</button>`:''}<button type="button" class="line-link" ${strava?'data-strava="sync"':'data-view="settings"'}>${icon('activity')}<span>${strava?'Sincronizar o Strava':'Conectar o Strava'}</span>${icon('chevron-right')}</button></div>`;
   return `${head('Fit','',iconButton('plus','Registrar treino avulso','data-new="workout"'))}${seg}${go}<div class="two"><div>${training}${fichasCard()}</div><div>${loadsCard()}${runCard()}${links}</div></div>`;
 }
 
@@ -790,8 +792,10 @@ async function addPieces(files) {
   toast(bad?`${plural(ok,'peça guardada','peças guardadas')}, ${files.length-ok} não: ${bad}`:plural(ok,'peça guardada','peças guardadas')+(cat?` em ${catOptions()[cat]}.`:'.'));
 }
 function youView() {
-  const list=[['progresso','Progresso'],['metas','Metas'],['loja','Recompensas'],['roupas','Roupas'],['notas','Notas'],['memoria','Memória']], needs=['progresso','metas'].includes(S.youTab);
-  const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,roupas:roupasTab,notas:notasTab,memoria:memoriaTab}[S.youTab]();
+  const list=[['progresso','Progresso'],['metas','Metas','metas'],['loja','Recompensas','recompensas'],['roupas','Roupas','roupas'],['notas','Notas','notas'],['memoria','Memória','assistente'],['temas','Temas']].filter(x=>!x[2]||modOn(x[2]));
+  if(!list.some(x=>x[0]===S.youTab))S.youTab='progresso';
+  const needs=['progresso','metas'].includes(S.youTab);
+  const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,roupas:roupasTab,notas:notasTab,memoria:memoriaTab,temas:temasTab}[S.youTab]();
   const links=`${iconButton('history','Histórico','data-view="history"')}${iconButton('settings-2','Ajustes','data-view="settings"')}`;
   return `<header class="top you-top"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="56" height="56"><div class="top-title"><h1>${esc(S.user.name)}</h1><p>${num(S.wallet?.balance||0)} pontos</p></div><div class="top-side">${links}</div></header>${tabs('you-tab',S.youTab,list)}${body}`;
 }
@@ -828,7 +832,7 @@ function chatMarkup() {
 }
 const chatView = () => `${head('Assistente','',S.settings.assistant?.chat_only?iconButton('layout-grid','Ver as telas','data-view="today"'):'')}<section class="chat-screen" id="chat-main"></section>`;
 function paintChat(focus) {
-  const home=S.view==='chat'?$('#chat-main'):roomy.matches&&S.view!=='miro'?$('#chat-side'):null;
+  const home=!modOn('assistente')?null:S.view==='chat'?$('#chat-main'):roomy.matches&&S.view!=='miro'?$('#chat-side'):null;
   $('#shell').classList.toggle('with-chat',!!home&&S.view!=='chat');
   if(S.view==='chat')$('#chat-side').replaceChildren();
   if(!home){$('#chat-side').replaceChildren();return;}
@@ -858,7 +862,14 @@ const linkButton = key => { const on=!!S.settings[`${key}_token`]; return `<butt
 const copyField = (label,value,secret) => `<label>${label}<span class="copy-field"><input readonly type="${secret?'password':'text'}" value="${esc(value)}" aria-label="${label}">${iconButton('copy',`Copiar ${label.toLowerCase()}`,`data-copy-text="${esc(value)}"`)}</span></label>`;
 function themeCard() {
   const now=themeNow();
-  return card('Aparência',`<div class="themes">${Object.entries(themes).map(([k,[name,sub]])=>`<button type="button" class="theme ${k===now?'on':''}" data-theme-pick="${k}" aria-pressed="${k===now}"><span class="swatch ${k}"><i></i><i></i><i></i></span><span>${name}<small>${sub}</small></span></button>`).join('')}</div><p class="muted small">Vale só para este aparelho.</p>`);
+  return card('Aparência',`<button type="button" class="line-link flat" data-go="you:temas">${icon('palette')}<span>Temas<small>Em uso: ${themes[now][0]}</small></span>${icon('chevron-right')}</button>`);
+}
+function modulesCard() {
+  return card('Módulos',`<p class="muted small">Desligue o que você não usa. Some das telas, e os dados continuam guardados para quando ligar de novo.</p><div class="modules">${Object.entries(modules).map(([k,[name,ic,sub]])=>`<button type="button" class="module ${modOn(k)?'on':''}" role="switch" aria-checked="${modOn(k)}" data-module="${k}">${icon(ic)}<span>${name}<small>${sub}</small></span><i aria-hidden="true"></i></button>`).join('')}</div>`);
+}
+function temasTab() {
+  const now=themeNow();
+  return `<p class="lead">Mesmas abas e mesmos dados. Só muda a cara. Enjoou, troca.</p><div class="theme-grid">${Object.entries(themes).map(([k,[name,sub,,,ready]])=>`<button type="button" class="theme-card tp-${k} ${k===now?'on':''}" data-theme-pick="${k}" aria-pressed="${k===now}" ${ready?'':'disabled'}><span class="theme-preview" aria-hidden="true"><i></i><span><i></i><i></i><i></i></span></span><span class="theme-name"><b>${name}</b><small>${k===now?'em uso':ready?sub:'em breve'}</small></span></button>`).join('')}</div>`;
 }
 function settingsView() {
   const a=S.settings.assistant||{}, m=S.settings.migration, st=S.settings.strava||{}, web=name=>new URL(name,location.href).href;
@@ -868,7 +879,7 @@ function settingsView() {
   const data=card('Seus dados',`${m?`<p class="muted small">Importação do app anterior feita em ${dayLabel(m.imported_at.slice(0,10))}, de ${dayLabel(m.from)} a ${dayLabel(m.to)}.</p>`:''}<div class="actions"><button type="button" class="secondary compact" data-backup>${icon('download')}Exportar tudo</button><label class="secondary compact file-label">${icon('upload')}Importar arquivo<input type="file" id="import-file" accept="application/json,.json"></label><button type="button" class="secondary compact" data-migrate>${icon('database')}Importar do app anterior</button><button type="button" class="text-button" data-archives>${icon('archive')}Arquivados</button></div><div id="archives"></div>`);
   const links=card('Conexões',`${integration('calendar-days','Calendário do celular',S.settings.calendar_token?'Assinatura ativa. Trate o endereço como senha':'Assine sua agenda no iPhone ou no Google',linkButton('calendar'))}${S.settings.calendar_token?copyField('Endereço da assinatura',linkUrl('calendar'),true):''}${integration('smartphone','Widget na tela de início',S.settings.widget_token?'Ativo. Cole o script no Scriptable':'Dia, tarefas, hábitos, semana e metas, pelo app Scriptable',linkButton('widget'))}${S.settings.widget_token?`<button type="button" class="secondary compact" data-copy-script>${icon('copy')}Copiar script dos widgets</button><p class="muted small widget-help">Um script faz todos. Ao pôr o widget na tela, segure nele, toque em Editar Widget e escreva em Parameter: <b>dia</b>, <b>tarefas</b>, <b>habitos</b>, <b>semana</b> ou <b>metas</b>. Funciona nos tamanhos pequeno, médio, grande e na tela de bloqueio.</p>`:''}${integration('zap','Atalhos e Siri',S.settings.atalhos_token?'Ativo. Use o endereço e a chave nos seus atalhos':'Marcar hábito por voz',linkButton('atalhos'))}${S.settings.atalhos_token?`${copyField('Endereço dos atalhos',web('atalhos.php'))}${copyField('Chave dos atalhos',S.settings.atalhos_token,true)}<p class="muted small">Em “Obter conteúdo da URL”: método POST, corpo JSON, com os campos t, acao e o resto conforme a ação.</p>`:''}${integration('activity','Strava',st.conectado?`Conectado${st.atleta?` como ${esc(st.atleta)}`:''}${synced}`:'Traz corridas e treinos sozinho',st.conectado?'<button type="button" class="text-button" data-strava="sync">Sincronizar</button><button type="button" class="text-button danger" data-strava="disconnect">Desligar</button>':st.configurado?'<button type="button" class="text-button" data-strava="connect">Conectar</button>':'')}${st.conectado?'':`<details class="more"><summary>Credenciais do Strava</summary><form id="strava-form"><label>Client ID<input name="client_id" inputmode="numeric" value="${esc(st.client_id||'')}" required></label><label>Client Secret<input name="client_secret" type="password" placeholder="${st.configurado?'Já guardado. Preencha para trocar':''}" ${st.configurado?'':'required'}></label><button class="secondary compact" type="submit">Salvar credenciais</button></form><p class="muted small">Pegue os dois em strava.com/settings/api e use marcosmedeiros.site em “Authorization Callback Domain”.</p></details>`}`);
   const account=card('Conta',`<div class="setting">${icon('user-round')}<span>${esc(S.user.name)}<small>${esc(S.user.email)}</small></span><button type="button" class="text-button danger" data-logout>Sair</button></div>`);
-  return `${backHead('Ajustes','','you')}<div class="two settings"><div>${themeCard()}${remindersCard()}${vacationCard()}${assistant}${money}</div><div>${links}${data}${account}</div></div>`;
+  return `${backHead('Ajustes','','you')}<div class="two settings"><div>${themeCard()}${modulesCard()}${remindersCard()}${vacationCard()}${assistant}${money}</div><div>${links}${data}${account}</div></div>`;
 }
 async function loadConnections() {
   try { const list=await api('connections'), el=$('#connections'); if(!el)return; el.innerHTML=list.length?list.map(c=>integration('plug',esc(c.name),c.scope.includes('write')?'Leitura e escrita':'Somente leitura',`<button type="button" class="text-button danger" data-revoke="${c.id}">Revogar</button>`)).join(''):'<p class="muted small">Nenhum assistente conectado.</p>'; icons(); } catch(e) { if($('#connections'))$('#connections').textContent=e.message; }
@@ -902,8 +913,10 @@ function render() {
   shell.dataset.view=S.view;
   shell.classList.toggle('chat-only',S.view==='chat'&&!!S.settings.assistant?.chat_only);
   shell.classList.toggle('board-mode',S.view==='miro');
-  $('#navigation').innerHTML=[...mainViews,'you'].map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
-  $('#bottom-nav').innerHTML=mainViews.map(k=>navItem(k,'tab-item')).join('');
+  const shown=mainViews.filter(viewOn);
+  $('#navigation').innerHTML=[...shown,'you'].map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
+  $('#bottom-nav').innerHTML=(shown.length<4?[...shown,'you']:shown).map(k=>navItem(k,'tab-item')).join('');
+  $('#bottom-nav').style.gridTemplateColumns=`repeat(${shown.length<4?shown.length+1:shown.length},1fr)`;
   main.innerHTML=renderers[S.view]();
   hydrate(main); icons();
   $$('.tabs .on,.closet-chips .on',main).forEach(el=>{const p=el.parentElement,a=el.getBoundingClientRect(),b=p.getBoundingClientRect();if(a.left<b.left||a.right>b.right)p.scrollLeft+=a.left-b.left-(b.width-a.width)/2;});
@@ -922,7 +935,7 @@ function render() {
 }
 function navigate(view) {
   if(oldViews[view]){const [to,key,value]=oldViews[view];if(key)S[key]=value;view=to;}
-  if(!views[view])view='today';
+  if(!views[view]||!viewOn(view))view='today';
   S.view=view; S.search=''; S.filter='all'; S.day=S.today; S.month=S.today.slice(0,7); S.week=weekStart(S.today);
   if(location.hash.slice(1)!==view)location.hash=view;
   render();
@@ -1029,7 +1042,7 @@ function sheet(title,html,big) {
 }
 const closeSheet = () => $('#quick-menu').close();
 function quickSheet(day) {
-  sheet('O que vamos registrar?',`<button type="button" class="opt-talk" data-talk>${icon('sparkles')}Contar para o assistente${icon('chevron-right')}</button>${quickKinds.map(k=>`<button type="button" data-new="${k}" ${day?`data-day="${day}"`:''}>${icon(kinds[k][1])}${kinds[k][0]}${icon('chevron-right')}</button>`).join('')}`);
+  sheet('O que vamos registrar?',`${modOn('assistente')?`<button type="button" class="opt-talk" data-talk>${icon('sparkles')}Contar para o assistente${icon('chevron-right')}</button>`:''}${quickKinds.filter(k=>modOn(({transaction:'dinheiro',workout:'treino',meal:'alimentacao',note:'notas',goal:'metas'})[k]||'')).map(k=>`<button type="button" data-new="${k}" ${day?`data-day="${day}"`:''}>${icon(kinds[k][1])}${kinds[k][0]}${icon('chevron-right')}</button>`).join('')}`);
 }
 // Trocar de dia. O dia já trocado volta à origem antes de ir para outro.
 const originOf = (r,day) => Object.keys(r.details.moves||{}).find(k=>r.details.moves[k]===day);
@@ -1214,7 +1227,8 @@ async function showArchives() {
 }
 // Cada atributo data- tem uma ação. O botão dispara a primeira que reconhecer.
 const actions = {
-  themePick:b=>{applyTheme(b.dataset.themePick);render();},
+  themePick:async b=>{const t=applyTheme(b.dataset.themePick);S.settings.theme=t;render();try{await api('prefs',{theme:t});}catch{toast('Tema trocado neste aparelho. Não deu para guardar na conta agora.');}},
+  module:async b=>{const k=b.dataset.module,was=S.settings.modules_off||[],next=was.includes(k)?was.filter(x=>x!==k):[...was,k];S.settings.modules_off=next;render();try{S.settings.modules_off=(await api('prefs',{modules_off:next})).modules_off;}catch(e){S.settings.modules_off=was;render();throw e;}},
   view:b=>{closeSheet();navigate(b.dataset.view);},
   go:b=>{const [view,tab]=b.dataset.go.split(':');if(tab)S.youTab=tab;navigate(view);},
   talk:goTalk,

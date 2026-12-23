@@ -650,6 +650,18 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.deepEqual((await get('bootstrap')).settings.push,{devices:0});
     await archiveAll([work,water,books]);
   });
+  await t.test('prefs: the theme and the modules that are switched off follow the account',async()=>{
+    const boot=await get('bootstrap');
+    assert.ok(!('theme' in boot.settings)&&!('modules_off' in boot.settings),'nothing is stored until the person chooses');
+    assert.equal((await api('prefs',{theme:'neon'})).status,400);
+    assert.equal((await api('prefs',{modules_off:['hoje']})).status,400,'only real modules can be switched off');
+    assert.equal((await api('prefs',{modules_off:'dinheiro'})).status,400);
+    assert.deepEqual((await(await api('prefs',{theme:'suico'})).json()).data,{theme:'suico',modules_off:[]});
+    assert.deepEqual((await(await api('prefs',{modules_off:['dinheiro','roupas','dinheiro']})).json()).data,{theme:'suico',modules_off:['dinheiro','roupas']},'each part is saved on its own');
+    const after=(await get('bootstrap')).settings;
+    assert.deepEqual([after.theme,after.modules_off],['suico',['dinheiro','roupas']]);
+    await api('prefs',{theme:'padrao',modules_off:[]});
+  });
   await t.test('fit: routines, sessions, measures, menu, water and the run plan',async()=>{
     const salva=async body=>{const r=await api('fit_save',body);return {status:r.status,body:await r.json()};};
     let fit=await get('fit');

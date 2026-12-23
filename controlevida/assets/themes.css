@@ -1,0 +1,263 @@
+@charset "UTF-8";
+/* Controle Vida: temas. O HTML é o mesmo em todos; cada tema redefine as variáveis de app.css
+   e rearruma os blocos por CSS. O Padrão é o próprio app.css; o Creme também mora lá. */
+
+/* Fontes dos temas (SIL Open Font License 1.1, ver assets/fonts/LICENCAS.md). O navegador só baixa a do tema em uso. */
+@font-face{font-family:"Inter Tight";src:url(fonts/inter-tight.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+
+/* ---- Tela Você → Temas ---- */
+.theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.theme-card{display:flex;flex-direction:column;min-height:118px;border-radius:var(--r-sm);overflow:hidden;background:var(--surface);box-shadow:inset 0 0 0 2px var(--line-strong);padding:2px;text-align:left}
+.theme-card.on{box-shadow:inset 0 0 0 2px var(--accent),var(--glow)}
+.theme-card:disabled{opacity:.55}
+.theme-preview{display:flex;flex-direction:column;justify-content:space-between;height:72px;padding:10px;background:var(--tp-bg)}
+.theme-preview>i{display:block;width:46%;height:12px;border-radius:var(--tp-r);background:var(--tp-ink)}
+.theme-preview>span{display:flex;gap:6px}
+.theme-preview>span i{flex:1;height:22px;border-radius:var(--tp-r);background:var(--tp-1)}
+.theme-preview>span i+i{background:var(--tp-2)}
+.theme-preview>span i+i+i{background:var(--tp-3)}
+.theme-name{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1;padding:8px 10px;min-height:44px}
+.theme-name b{font-size:15px;font-weight:700}
+.theme-name small{color:var(--muted);text-align:right}
+.theme-card.on .theme-name small{color:var(--green);font-weight:600}
+.tp-padrao{--tp-bg:#000;--tp-ink:#f5f7fa;--tp-1:#36b6ff;--tp-2:#3df08c;--tp-3:#171a1f;--tp-r:11px}
+.tp-suico{--tp-bg:#f3f4f2;--tp-ink:#111;--tp-1:#111;--tp-2:#1f3fff;--tp-3:#d9dbd6;--tp-r:0}
+.tp-placar{--tp-bg:#0e0f13;--tp-ink:#fff;--tp-1:#e6ff3d;--tp-2:#191b22;--tp-3:#343743;--tp-r:3px}
+.tp-bento{--tp-bg:#eeedf3;--tp-ink:#1b1a22;--tp-1:#ffd35c;--tp-2:#ffa594;--tp-3:#c3b4ff;--tp-r:11px}
+.tp-gamer{--tp-bg:#0c0719;--tp-ink:#f4efff;--tp-1:#ff3df0;--tp-2:#3df0ff;--tp-3:#34265c;--tp-r:0}
+.tp-minimalista{--tp-bg:#fcfcfb;--tp-ink:#1a1a1a;--tp-1:#d6d6d3;--tp-2:#d6d6d3;--tp-3:#d6d6d3;--tp-r:0}
+.tp-caderno{--tp-bg:#fbfbf7;--tp-ink:#1d3fa8;--tp-1:#ffe45c;--tp-2:#1d3fa8;--tp-3:#c3c9d6;--tp-r:4px}
+.tp-creme{--tp-bg:#0b0a09;--tp-ink:#f1e9d8;--tp-1:#eadfc6;--tp-2:#aea697;--tp-3:#3b372f;--tp-r:7px}
+@media(min-width:700px){.theme-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}
+
+/* ---- Ajustes → Módulos ---- */
+.modules{display:grid;margin-top:6px}
+.module{display:flex;align-items:center;gap:13px;min-height:58px;padding:6px 0;font-size:15px;font-weight:600;text-align:left;border-top:1px solid var(--line)}
+.module>svg{color:var(--faint)}
+.module span{flex:1;min-width:0}
+.module small{display:block;font-weight:400;color:var(--faint)}
+.module i{flex:0 0 50px;height:30px;border-radius:99px;background:var(--surface-3);position:relative;transition:background var(--fast)}
+.module i::after{content:"";position:absolute;inset:3px auto 3px 3px;width:24px;border-radius:50%;background:var(--muted);transition:transform var(--mid) var(--ease),background var(--fast)}
+.module.on i{background:var(--accent)}
+.module.on i::after{transform:translateX(20px);background:var(--accent-ink)}
+.module:not(.on)>span{color:var(--muted)}
+.line-link.flat{margin:0;padding-left:0;padding-right:0;background:none}
+
+/* ---- Base dos temas claros: tira o brilho e troca o que tinha cor fixa de tema escuro ---- */
+:root[data-light]{color-scheme:light}
+:root[data-light] :is(.flame svg,.chart-line,.half .fill,.trophy>svg,.chat-hello>svg,.side-item.on svg,.chat-head svg,.core .week,.core.hit .week,.core .seg.lit,.tab-item.on svg,.talk svg,.moment-ring .run){filter:none}
+:root[data-light] .core::before{display:none}
+:root[data-light] .fly{text-shadow:none}
+:root[data-light] dialog:not(.moment):not(.train),:root[data-light] .dialog-footer,:root[data-light] .sheet-foot{background:var(--surface)}
+:root[data-light] dialog::backdrop{background:rgba(20,20,20,.45)}
+:root[data-light] .moment{background:rgba(255,255,255,.96)}
+:root[data-light] .bottom-nav{background:var(--surface)}
+:root[data-light] .with-chat .chat-side{background:var(--surface);box-shadow:inset 1px 0 0 var(--line-strong)}
+:root[data-light] :is(.comeback,.wallet,.budget-alert){background:var(--surface)}
+:root[data-light] .login-page{background:var(--bg)}
+:root[data-light] .toast{color:var(--bg)}
+:root[data-light] .toast .text-button{color:inherit;text-decoration:underline}
+:root[data-light] :is(.month-day.out,.fit-day.rest,.junk){color:var(--faint)}
+:root[data-light] .primary:hover{background:var(--accent);filter:brightness(.9)}
+:root[data-light] .switch input:checked+i::after{background:var(--accent-ink)}
+:root[data-light] .pill.red{background:none;box-shadow:inset 0 0 0 1px var(--red)}
+:root[data-light] .core .seg.pop{animation-name:ignite-light}
+:root[data-light] .core.full .seg{animation-name:none}
+:root[data-light] .just .row-in{animation-name:flash-light}
+@keyframes ignite-light{0%{stroke:var(--surface-3)}}
+@keyframes flash-light{0%{background:var(--accent-soft)}}
+
+/* ================= Suíço: claro, grade e fios, Inter Tight, sem raio ================= */
+:root[data-theme="suico"]{
+  --bg:#f3f4f2; --surface:#fff; --surface-2:#e9eae6; --surface-3:#d9dbd6;
+  --line:#c9ccc6; --line-strong:#111;
+  --ink:#111; --muted:#5c605a; --faint:#5c605a;
+  --area-corpo:#111; --area-mente:#111; --area-pessoal:#111; --area-casa:#111; --area-dinheiro:#111; --area-trabalho:#111;
+  --accent:#1f3fff; --accent-text:#1f3fff; --accent-ink:#fff; --accent-soft:rgba(31,63,255,.09);
+  --green:#111; --green-ink:#fff; --green-soft:rgba(17,17,17,.07);
+  --orange:#111; --gold:#1f3fff; --red:#c4161c;
+  --glow:none; --glow-green:none;
+  --r:0px; --r-sm:0px; --r-xs:0px;
+  --num:"Inter Tight","Helvetica Neue",Arial,sans-serif; --text:"Inter Tight","Helvetica Neue",Arial,sans-serif;
+}
+:root[data-theme="suico"] *{border-radius:0!important}
+:root[data-theme="suico"] :is(.avatar,.avatar img,.you-top>img,.tick span,.switch i,.switch i::after,.module i,.module i::after,.dots i,.hud svg){border-radius:99px!important}
+:root[data-theme="suico"] :focus-visible{outline-offset:2px}
+
+/* Letra: títulos enormes e apertados, rótulos em caixa alta */
+:root[data-theme="suico"] :is(h1,h2,.core-mid strong,.money-hero,.figure strong,.pair dd,.cat b,.month-day,.day-strip b,.hud,.worth,.flame,.wallet-num,.half strong){font-family:var(--num)}
+:root[data-theme="suico"] h1{font-size:64px;font-weight:800;line-height:.9;letter-spacing:-.045em}
+:root[data-theme="suico"] h1.long{font-size:42px;line-height:1;letter-spacing:-.04em}
+:root[data-theme="suico"] .you-top h1{font-size:30px;letter-spacing:-.03em;line-height:1}
+:root[data-theme="suico"] dialog h1{font-size:34px}
+:root[data-theme="suico"] h2{font-size:22px;font-weight:800;letter-spacing:-.015em}
+:root[data-theme="suico"] :is(.group-head h2,.top-title p,.label,.eyebrow,legend,.meal-name,.month-names span,.strip-day,.fit-day small,.day-strip small,.core-day,.core-of,.pair dt){font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+:root[data-theme="suico"] .group-head h2+span{font-size:12px;font-weight:600;letter-spacing:.06em}
+:root[data-theme="suico"] :is(.money-hero,.figure strong,.core-mid strong){font-weight:800;letter-spacing:-.04em}
+:root[data-theme="suico"] .row-main strong{font-weight:600}
+
+/* Cabeçalho: o título manda, com o fio forte por baixo */
+:root[data-theme="suico"] .top{align-items:flex-end;padding-bottom:12px;border-bottom:2px solid var(--ink);margin-bottom:14px}
+:root[data-theme="suico"] .top-title{display:flex;flex-direction:column;gap:6px}
+:root[data-theme="suico"] .you-top{align-items:center}
+:root[data-theme="suico"] .hud{background:none;padding:0 4px;height:44px;font-size:30px;font-weight:800;letter-spacing:-.03em;color:var(--accent)}
+:root[data-theme="suico"] .hud svg{display:none}
+:root[data-theme="suico"] .avatar{box-shadow:inset 0 0 0 1px var(--ink)}
+:root[data-theme="suico"] .avatar img{box-shadow:none;filter:grayscale(1) contrast(1.1)}
+:root[data-theme="suico"] .you-top>img{filter:grayscale(1) contrast(1.1)}
+
+/* Superfícies: sem cartão flutuando. Fio em cima, conteúdo no papel */
+:root[data-theme="suico"] :is(.card,.focus-goal,.comeback,.wallet){background:none;padding:14px 0 16px;border-top:2px solid var(--ink);margin-bottom:8px}
+:root[data-theme="suico"] :is(.line-link,.event-line){background:none;border-top:1px solid var(--line);padding-left:0;padding-right:0;margin:0}
+:root[data-theme="suico"] :is(.line-link,.event-line):hover{background:none;color:var(--accent)}
+:root[data-theme="suico"] .empty{border:1px solid var(--line)}
+:root[data-theme="suico"] input:not([type=checkbox]):not([type=file]),:root[data-theme="suico"] textarea,:root[data-theme="suico"] select{background:var(--surface);border-color:var(--ink)}
+:root[data-theme="suico"] .tabs{background:none;padding:0;gap:0;border:1px solid var(--ink)}
+:root[data-theme="suico"] .tabs button{min-height:44px}
+:root[data-theme="suico"] .tabs .on{background:var(--ink);color:#fff}
+:root[data-theme="suico"] .chip{background:none;box-shadow:inset 0 0 0 1px var(--line);min-height:40px}
+:root[data-theme="suico"] .chip:hover{background:none;box-shadow:inset 0 0 0 1px var(--ink)}
+:root[data-theme="suico"] .secondary{border-color:var(--ink)}
+:root[data-theme="suico"] .text-button{text-decoration:underline;text-underline-offset:3px}
+:root[data-theme="suico"] .pill{background:none;padding-left:0;padding-right:0;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
+:root[data-theme="suico"] .pill.green{color:var(--ink)}
+:root[data-theme="suico"] .pill.volt{color:var(--accent)}
+:root[data-theme="suico"] .bar,:root[data-theme="suico"] .bar b{height:8px}
+:root[data-theme="suico"] .bar b{background:var(--ink)}
+:root[data-theme="suico"] .bar.volt b{background:var(--accent)}
+:root[data-theme="suico"] .talk{border-color:var(--ink);background:var(--surface);color:var(--ink)}
+:root[data-theme="suico"] dialog:not(.moment):not(.train){box-shadow:0 0 0 2px var(--ink)}
+:root[data-theme="suico"] .dialog-header::before{background:var(--ink)}
+:root[data-theme="suico"] .toast{background:var(--ink)}
+
+/* Hoje: número do dia no lugar do anel, semana em barras retas */
+:root[data-theme="suico"] .core{width:100%;aspect-ratio:auto;margin:0 0 6px}
+:root[data-theme="suico"] .core>svg{display:none}
+:root[data-theme="suico"] .core-mid{position:static;display:grid;grid-template-columns:auto 1fr;align-items:baseline;justify-content:start;column-gap:10px;text-align:left}
+:root[data-theme="suico"] .core-mid strong{grid-row:1/3;font-size:76px;line-height:.9;color:var(--accent)}
+:root[data-theme="suico"] .core.full .core-mid strong{color:var(--ink)}
+:root[data-theme="suico"] .core.full .core-of{color:var(--ink)}
+:root[data-theme="suico"] .core-week{position:static;justify-content:flex-start;margin-top:10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+:root[data-theme="suico"] .core-week b{color:var(--ink);font-size:14px}
+:root[data-theme="suico"] .strip{max-width:none;margin:8px 0 0;gap:0;border-top:1px solid var(--ink);border-left:1px solid var(--ink)}
+:root[data-theme="suico"] .strip-day{border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);min-height:58px;color:var(--muted)}
+:root[data-theme="suico"] .strip-bar{width:60%;height:8px;background:var(--surface-3);align-items:stretch}
+:root[data-theme="suico"] .strip-bar b{background:var(--ink);transform:translateX(calc((var(--p) - 1)*100%))}
+:root[data-theme="suico"] .strip-day.full .strip-bar{box-shadow:none}
+:root[data-theme="suico"] .strip-day.on{background:var(--ink);color:#fff}
+:root[data-theme="suico"] .strip-day.on .strip-bar{background:#5c605a}
+:root[data-theme="suico"] .strip-day.on .strip-bar b{background:#fff}
+:root[data-theme="suico"] .week-state{justify-content:flex-start;margin:8px 0 4px}
+
+/* Linhas: lista com fio; feito risca e a caixa enche */
+:root[data-theme="suico"] .group{padding-top:14px}
+:root[data-theme="suico"] .row,:root[data-theme="suico"] .row-in{background:none}
+:root[data-theme="suico"] .row{margin:0;border-top:1px solid var(--line)}
+:root[data-theme="suico"] .row-in{padding-left:0;padding-right:0;min-height:54px}
+:root[data-theme="suico"] .row[data-area] .row-in::before{display:none}
+:root[data-theme="suico"] .dated .row,:root[data-theme="suico"] .dated .row-in{background:none}
+:root[data-theme="suico"] .tick span{border-radius:0!important;width:24px;height:24px;border-color:var(--ink)}
+:root[data-theme="suico"] .tick svg{width:15px;height:15px}
+:root[data-theme="suico"] .is-done .row-main strong{text-decoration:line-through;color:var(--muted)}
+:root[data-theme="suico"] .flame svg{display:none}
+:root[data-theme="suico"] .flame::after{content:" dias";font-weight:500;font-size:12px;color:var(--muted)}
+
+/* Hábitos: grade 3 por 3 com fios; o bloco feito fica preto */
+:root[data-theme="suico"] .group.of-habits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+:root[data-theme="suico"] .of-habits .group-head{grid-column:1/-1;margin:0;border-bottom:1px solid var(--ink)}
+:root[data-theme="suico"] .of-habits .row{border:0;box-shadow:inset -1px -1px 0 var(--ink);overflow:visible}
+:root[data-theme="suico"] .of-habits .row:nth-of-type(3n+1){box-shadow:inset -1px -1px 0 var(--ink),inset 1px 0 0 var(--ink)}
+:root[data-theme="suico"] .of-habits .row-in{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:1fr auto;align-items:start;gap:0;height:100%;min-height:96px;padding:8px 4px 2px 8px}
+:root[data-theme="suico"] .of-habits .row-main{grid-column:1/-1;justify-content:flex-start;min-height:44px}
+:root[data-theme="suico"] .of-habits .row-main strong{font-size:14px;line-height:1.15}
+:root[data-theme="suico"] .of-habits .row-main small{font-size:11.5px}
+:root[data-theme="suico"] .of-habits :is(.worth,.flame){grid-row:2;align-self:center;font-size:12px}
+:root[data-theme="suico"] .of-habits .flame{grid-column:1;margin-right:6px}
+:root[data-theme="suico"] .of-habits .flame::after{content:"d"}
+:root[data-theme="suico"] .of-habits .worth{grid-column:2}
+:root[data-theme="suico"] .of-habits .tick{grid-row:2;grid-column:3;width:44px;height:44px;flex:none}
+:root[data-theme="suico"] .of-habits .icon-button[data-move]{display:none}
+:root[data-theme="suico"] .of-habits .row.is-done{background:var(--ink)}
+:root[data-theme="suico"] .of-habits .is-done .row-main strong{color:#fff;text-decoration:none}
+:root[data-theme="suico"] .of-habits .is-done :is(.row-main small,.flame,.flame::after){color:#d9dbd6}
+:root[data-theme="suico"] .of-habits .tick.on span{background:#fff;border-color:#fff;color:var(--ink)}
+:root[data-theme="suico"] .of-habits .is-done .tick span{border-color:#fff}
+:root[data-theme="suico"] .row::before,:root[data-theme="suico"] .row::after{display:none}
+
+/* Barra de baixo: só texto, com fio forte; o Assistente é o bloco azul */
+:root[data-theme="suico"] .bottom-nav{left:0;right:0;bottom:0;max-width:none;height:calc(60px + env(safe-area-inset-bottom));padding:0 6px env(safe-area-inset-bottom);border:0;border-top:2px solid var(--ink);backdrop-filter:none;-webkit-backdrop-filter:none;align-items:stretch}
+:root[data-theme="suico"] .tab-item{font-size:13.5px;font-weight:500;color:var(--ink)}
+:root[data-theme="suico"] .tab-item svg{display:none}
+:root[data-theme="suico"] .tab-item.on{font-weight:800}
+:root[data-theme="suico"] .tab-item.nav-chat{background:var(--accent);color:#fff;font-weight:800}
+:root[data-theme="suico"]{--tabbar:60px}
+
+/* Agenda, Fit e Dinheiro: o mesmo vocabulário de fios e blocos cheios */
+:root[data-theme="suico"] .day-strip{gap:0;border-top:2px solid var(--ink)}
+:root[data-theme="suico"] .day-strip button{border-right:1px solid var(--line)}
+:root[data-theme="suico"] .day-strip .on{background:var(--ink);color:#fff}
+:root[data-theme="suico"] .day-strip .on :is(small,b){color:#fff}
+:root[data-theme="suico"] .day-strip .today b{color:var(--accent)}
+:root[data-theme="suico"] .day-strip .on .dots i{background:#fff}
+:root[data-theme="suico"] :is(.month-grid,.month-names){gap:0}
+:root[data-theme="suico"] .month-grid{border-top:1px solid var(--ink);border-left:1px solid var(--line)}
+:root[data-theme="suico"] .month-day{background:none;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-weight:800}
+:root[data-theme="suico"] .month-day.on{background:var(--ink);color:#fff;box-shadow:none}
+:root[data-theme="suico"] .month-day.on em{color:#fff}
+:root[data-theme="suico"] .fit-week{gap:0;border-left:1px solid var(--ink);border-top:1px solid var(--ink)}
+:root[data-theme="suico"] .fit-day{background:none;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);color:var(--ink)}
+:root[data-theme="suico"] .fit-day.today{box-shadow:inset 0 -4px 0 var(--accent)}
+:root[data-theme="suico"] .fit-day.lit{background:var(--ink);color:#fff}
+:root[data-theme="suico"] .squares{gap:0;border-top:1px solid var(--ink);border-left:1px solid var(--ink)}
+:root[data-theme="suico"] .squares i{background:none;box-shadow:inset -1px -1px 0 var(--ink)}
+:root[data-theme="suico"] .squares i::after{inset:0 1px 1px 0;background:var(--ink)}
+:root[data-theme="suico"] .squares .junk-day{box-shadow:inset -1px -1px 0 var(--ink);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--line) 3px 4px)}
+:root[data-theme="suico"] .cell{background:none;box-shadow:inset 0 0 0 1px var(--line)}
+:root[data-theme="suico"] .cell.on{background:var(--ink);box-shadow:none}
+:root[data-theme="suico"] :is(.ficha,.area,.train-sets span,.stepper>div,.train-rest,.run-weeks span,.menu-row.today,.quick-options>button,.msg.note){background:none;box-shadow:inset 0 0 0 1px var(--line)}
+:root[data-theme="suico"] .train-sets .on,:root[data-theme="suico"] .run-weeks .ok{background:var(--ink);color:#fff;box-shadow:none}
+:root[data-theme="suico"] .run-weeks .ok :is(small,b){color:#fff}
+:root[data-theme="suico"] .run-weeks .now{box-shadow:inset 0 0 0 2px var(--accent)}
+:root[data-theme="suico"] .train-dots .on{background:var(--accent)}
+:root[data-theme="suico"] .cat:hover,:root[data-theme="suico"] .cat.on{background:none;box-shadow:inset 3px 0 0 var(--accent)}
+:root[data-theme="suico"] .chart-line{stroke:var(--ink);stroke-width:2}
+:root[data-theme="suico"] .chart circle{fill:var(--ink)}
+:root[data-theme="suico"] .chart-area{fill:rgba(17,17,17,.06)}
+:root[data-theme="suico"] :is(.junk.on,.junk.star.on){color:var(--accent)}
+:root[data-theme="suico"] .load b.down{color:var(--red)}
+
+/* Assistente: você em bloco preto, a resposta em caixa com fio */
+:root[data-theme="suico"] .msg.me{background:var(--ink);color:#fff;padding:10px 12px}
+:root[data-theme="suico"] .msg.ai{padding:12px;box-shadow:inset 0 0 0 1px var(--ink);background:var(--surface)}
+:root[data-theme="suico"] .chat-form{background:var(--surface);border-color:var(--ink);padding:4px}
+:root[data-theme="suico"] .chat-form textarea{background:none!important;border:0!important}
+
+/* PC: menu lateral em texto grande, como um índice */
+@media(min-width:860px){
+  :root[data-theme="suico"] .shell{grid-template-columns:184px minmax(0,1fr)}
+  :root[data-theme="suico"] .with-chat{grid-template-columns:184px minmax(0,1fr) 372px}
+  :root[data-theme="suico"] .sidebar{border-right:1px solid var(--ink)}
+  :root[data-theme="suico"] .side-nav{padding:32px 20px;gap:0}
+  :root[data-theme="suico"] .side-nav::before{content:"Controle Vida";font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:28px}
+  :root[data-theme="suico"] .side-item{flex-direction:row;justify-content:flex-start;min-height:46px;font-size:20px;font-weight:500;color:var(--ink);border-top:1px solid var(--line)}
+  :root[data-theme="suico"] .side-item svg{display:none}
+  :root[data-theme="suico"] .side-item:hover{background:none;color:var(--accent)}
+  :root[data-theme="suico"] .side-item.on{background:none;font-weight:800;color:var(--accent);border-top-color:var(--ink)}
+  :root[data-theme="suico"] h1,:root[data-theme="suico"] h1.long{font-size:88px;line-height:.95;letter-spacing:-.04em}
+  :root[data-theme="suico"] .you-top h1{font-size:44px}
+  :root[data-theme="suico"] .core-mid strong{font-size:96px}
+}
+/* PC: a semana em colunas com fios; tarefa em caixa, compromisso em bloco preto */
+@media(min-width:860px){
+  :root[data-theme="suico"] .week-board{gap:0;border-top:2px solid var(--ink)}
+  :root[data-theme="suico"] .col{background:none;border-right:1px solid var(--line);padding:10px 8px 16px}
+  :root[data-theme="suico"] .col.today{background:none}
+  :root[data-theme="suico"] .block,:root[data-theme="suico"] .block[data-area]:not([data-area=""]){background:none;box-shadow:inset 0 0 0 1px var(--line)}
+  :root[data-theme="suico"] .block.workout,:root[data-theme="suico"] .block.workout[data-area]:not([data-area=""]){box-shadow:inset 0 0 0 1px var(--ink)}
+  :root[data-theme="suico"] .block.event,:root[data-theme="suico"] .block.event[data-area]:not([data-area=""]){background:var(--ink);color:#fff;box-shadow:none}
+  :root[data-theme="suico"] .block.event :is(small,b,em,svg,.block-main){color:#fff}
+  :root[data-theme="suico"] .block.event .tick span{border-color:#fff}
+  :root[data-theme="suico"] .block.event .tick.on span{background:#fff;color:var(--ink)}
+  :root[data-theme="suico"] .block.is-done .block-main{color:var(--muted);text-decoration:line-through}
+  :root[data-theme="suico"] .block.event.is-done .block-main{color:#d9dbd6}
+}
