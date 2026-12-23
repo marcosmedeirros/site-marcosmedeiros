@@ -189,13 +189,13 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal((await envia(png,'image/png',{},'errado')).status,403,'the upload needs the form token');
     assert.equal((await envia(Buffer.from('nao sou uma imagem'),'text/plain')).status,400,'only real images');
     assert.equal((await envia(png,'image/png',{category:'inventada'})).status,400,'only known categories');
-    assert.equal((await(await request(`${base}/closet.php?action=list`)).json()).data.length,0,'a refused upload leaves nothing behind');
-    let res=await envia(png,'image/png',{category:'calcado'});
+    assert.equal((await(await request(`${base}/closet.php?action=list`)).json()).data.pieces.length,0,'a refused upload leaves nothing behind');
+    let res=await envia(png,'image/png',{category:'tenis'});
     assert.equal(res.status,200);
     await envia(png,'image/png');
-    let pecas=(await(await request(`${base}/closet.php?action=list`)).json()).data;
+    let pecas=(await(await request(`${base}/closet.php?action=list`)).json()).data.pieces;
     assert.equal(pecas.length,2);
-    const tenis=pecas.find(p=>p.category==='calcado'), solta=pecas.find(p=>p.category==='');
+    const tenis=pecas.find(p=>p.category==='tenis'), solta=pecas.find(p=>p.category==='');
     assert.ok(tenis&&solta,'the category chosen at upload is kept, and none is allowed');
     for(const tamanho of ['','&size=thumb']) {
       res=await request(`${base}/closet.php?action=file&id=${tenis.id}${tamanho}`);
@@ -204,14 +204,61 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
       assert.ok((await res.arrayBuffer()).byteLength>0,'the bytes come back');
     }
     assert.equal((await fetch(`${base}/closet.php?action=file&id=${tenis.id}`)).status,401,'only to whoever is signed in');
-    res=await manda('update',{id:solta.id,name:'Polo preta',category:'cima'});
-    pecas=(await res.json()).data;
-    assert.deepEqual(pecas.find(p=>p.id===solta.id).name+'|'+pecas.find(p=>p.id===solta.id).category,'Polo preta|cima');
+    res=await manda('update',{id:solta.id,name:'Polo preta',category:'camiseta:curta'});
+    pecas=(await res.json()).data.pieces;
+    assert.deepEqual(pecas.find(p=>p.id===solta.id).name+'|'+pecas.find(p=>p.id===solta.id).category,'Polo preta|camiseta:curta','a shirt can say which kind it is');
+    assert.equal((await manda('update',{id:solta.id,name:'x',category:'tenis:curta'})).status,400,'kinds exist only where they make sense');
+    // Usei hoje: once a day per piece, and it can be undone.
+    await manda('wear',{id:tenis.id,day:'2026-12-20',on:true});
+    await manda('wear',{id:tenis.id,day:'2026-12-22',on:true});
+    let tudo=(await(await manda('wear',{id:tenis.id,day:'2026-12-22',on:true})).json()).data;
+    assert.deepEqual([tudo.pieces.find(p=>p.id===tenis.id).wears,tudo.pieces.find(p=>p.id===tenis.id).last],[2,'2026-12-22'],'the same day counts once');
+    tudo=(await(await manda('wear',{id:tenis.id,day:'2026-12-22',on:false})).json()).data;
+    assert.deepEqual([tudo.pieces.find(p=>p.id===tenis.id).wears,tudo.pieces.find(p=>p.id===tenis.id).last],[1,'2026-12-20']);
+    assert.equal((await manda('wear',{id:'naoexiste',day:'2026-12-22',on:true})).status,404);
+    // Looks: a named set of the person's own pieces.
+    assert.equal((await manda('look_save',{name:'Vazio',pieces:[]})).status,400,'a look needs at least one piece');
+    assert.equal((await manda('look_save',{name:'Alheio',pieces:[tenis.id,'naoexiste']})).status,404,'only pieces that exist and are yours');
+    tudo=(await(await manda('look_save',{name:'Domingo',pieces:[tenis.id,solta.id,tenis.id]})).json()).data;
+    assert.equal(tudo.looks.length,1);
+    const look=tudo.looks[0];
+    assert.deepEqual([look.name,look.pieces],['Domingo',[tenis.id,solta.id]],'repeated pieces collapse');
+    tudo=(await(await manda('look_save',{id:look.id,name:'Domingo à tarde',pieces:[solta.id,tenis.id]})).json()).data;
+    assert.deepEqual([tudo.looks.length,tudo.looks[0].name,tudo.looks[0].pieces[0]],[1,'Domingo à tarde',solta.id],'saving with an id edits in place');
+    // A look can carry one photo of the person wearing it.
+    const foto=(id,token=csrf)=>{const form=new FormData();form.append('id',id);form.append('foto',new Blob([png],{type:'image/png'}),'eu');return request(`${base}/closet.php?action=look_photo`,{method:'POST',headers:{'X-CSRF-Token':token},body:form});};
+    assert.equal(tudo.looks[0].photo,'','no photo until one is attached');
+    assert.equal((await request(`${base}/closet.php?action=file&look=${look.id}`)).status,404);
+    assert.equal((await foto(look.id,'errado')).status,403);
+    assert.equal((await foto('naoexiste')).status,404);
+    tudo=(await(await foto(look.id)).json()).data;
+    const versao=tudo.looks[0].photo;
+    assert.ok(versao,'the look now says it has a photo');
+    res=await request(`${base}/closet.php?action=file&look=${look.id}&size=thumb`);
+    assert.equal(res.status,200);assert.ok(res.headers.get('content-type').startsWith('image/'));
+    assert.equal((await fetch(`${base}/closet.php?action=file&look=${look.id}`)).status,401,'and it is as private as the rest');
+    tudo=(await(await foto(look.id)).json()).data;
+    assert.notEqual(tudo.looks[0].photo,versao,'a new photo gets a new version, so the old one is not shown from cache');
+    tudo=(await(await manda('look_unphoto',{id:look.id})).json()).data;
+    assert.equal(tudo.looks[0].photo,'');
+    assert.equal((await request(`${base}/closet.php?action=file&look=${look.id}`)).status,404,'the file goes with it');
+    await foto(look.id);
+    tudo=(await(await manda('look_wear',{id:look.id,day:'2026-12-23',on:true})).json()).data;
+    assert.deepEqual(tudo.pieces.map(p=>p.last),['2026-12-23','2026-12-23'],'wearing a look marks each piece');
+    assert.equal(tudo.pieces.find(p=>p.id===tenis.id).wears,2);
+    tudo=(await(await manda('delete',{id:solta.id})).json()).data;
+    assert.deepEqual(tudo.looks[0].pieces,[tenis.id],'a look survives losing a piece');
+    tudo=(await(await manda('look_delete',{id:look.id})).json()).data;
+    assert.deepEqual([tudo.looks.length,tudo.pieces.length],[0,1],'deleting a look keeps the pieces');
+    assert.equal((await request(`${base}/closet.php?action=file&look=${look.id}`)).status,404,'and takes its photo');
+    assert.ok((await(await manda('look_save',{name:'Só tênis',pieces:[tenis.id]})).json()).data.saved,'a saved look says which one it was');
+    pecas=tudo.pieces;
     assert.equal((await manda('update',{id:'naoexiste',name:'x',category:''})).status,404);
     const guardados=(await(await api('bootstrap')).json()).data.records;
     assert.ok(!guardados.some(r=>r.id===tenis.id),'a piece is not a record, so no feed or tool can reach it');
     for(const p of pecas)res=await manda('delete',{id:p.id});
-    assert.equal((await res.json()).data.length,0);
+    tudo=(await res.json()).data;
+    assert.deepEqual([tudo.pieces.length,tudo.looks.length],[0,0],'and a look with no piece left goes too');
     assert.equal((await request(`${base}/closet.php?action=file&id=${tenis.id}`)).status,404,'and the file goes with it');
   });
   await t.test('Strava import ticks the plan, keeps the secret and never repeats itself',async()=>{

@@ -49,7 +49,7 @@ const areas = {pessoal:'Pessoal',casa:'Casa',trabalho:'Trabalho'};
 const lifeAreas = {corpo:['Corpo','heart-pulse'],mente:['Mente','brain'],pessoal:['Pessoal','user-round'],casa:['Casa','house'],dinheiro:['Dinheiro','wallet'],trabalho:['Trabalho','briefcase']};
 const weights = {leve:5,normal:10,pesado:20};
 const WEEK_BONUS = 100;
-const S = {records:[],cards:[],side:[],board:{x:40,y:40,zoom:1},settings:{categories:[]},today:localDate(),day:localDate(),month:localDate().slice(0,7),week:weekStart(localDate()),view:'today',agendaTab:'semana',youTab:'progresso',closetCat:'all',csrf:'',search:'',filter:'all',user:null,editing:null,archived:[],draft:'',fx:null};
+const S = {records:[],cards:[],side:[],board:{x:40,y:40,zoom:1},settings:{categories:[]},today:localDate(),day:localDate(),month:localDate().slice(0,7),week:weekStart(localDate()),view:'today',agendaTab:'semana',youTab:'progresso',closetCat:'all',closetSub:'',closetSort:'novo',closetTab:'pecas',csrf:'',search:'',filter:'all',user:null,editing:null,archived:[],draft:'',fx:null};
 
 let toastTimer;
 function toast(message,undo) {
@@ -522,33 +522,70 @@ function notasTab() {
 function memoriaTab() {
   return `<p class="lead">Isto é tudo que o assistente sabe sobre você. Edite ou apague o que quiser, ou diga no chat “lembra que…”.</p><div class="stack">${side('memory').map(r=>`<div class="memory">${icon('brain')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${r.details.notes?`<small>${esc(r.details.notes)}</small>`:''}</button>${iconButton('x',`Esquecer: ${r.title}`,`data-archive="${r.id}"`)}</div>`).join('')||empty('Ele ainda não guardou nada.')}</div><button type="button" class="secondary" data-new="memory">${icon('plus')}Ensinar algo</button>`;
 }
-/* Guarda-roupa: uma foto por peça, com nome e categoria. */
-const closetCats = {cima:'Parte de cima',baixo:'Parte de baixo',calcado:'Calçados',casaco:'Casacos',acessorio:'Acessórios',outro:'Outros'};
+/* Guarda-roupa: uma foto por peça, com nome e categoria; looks juntam peças; "usei hoje" conta o uso. */
+const closetCats = {camiseta:'Camisetas',bermuda:'Bermudas',calca:'Calças',tenis:'Tênis',casaco:'Casacos',acessorio:'Acessórios'};
+const closetSubs = {camiseta:{curta:'Manga curta',longa:'Manga longa',regata:'Regatas'}};
+const catMain = c => c.split(':')[0], catSub = c => c.split(':')[1]||'';
+const catOptions = () => { const o={'':'Sem categoria'}; for(const [k,l] of Object.entries(closetCats)){o[k]=l;for(const [s,sl] of Object.entries(closetSubs[k]||{}))o[k+':'+s]=l+', '+sl.toLowerCase();} return o; };
+const closetSorts = {novo:'Recentes',menos:'Menos usadas',mais:'Mais usadas'};
 const pieceSrc = (r,thumb) => `closet.php?action=file&id=${r.id}${thumb?'&size=thumb':''}`;
+const pieceOf = id => (S.closet?.pieces||[]).find(x=>x.id===id);
+const pieceAlt = r => esc(r.name||catOptions()[r.category]||'Peça');
+const wornText = r => r.wears?`Usada ${plural(r.wears,'vez','vezes')}. Última: ${r.last===S.today?'hoje':dayLabel(r.last)}.`:'Ainda não marcada como usada.';
 async function closetApi(action,body) {
   const form=body instanceof FormData, res=await fetch(`closet.php?action=${action}`,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'X-CSRF-Token':S.csrf,...(form?{}:{'Content-Type':'application/json'})}:{},body:body?(form?body:JSON.stringify(body)):undefined});
   const data=await res.json(); if(!data.ok)throw new Error(data.error||'Não foi possível abrir o guarda-roupa.'); return data.data;
 }
-async function loadCloset() { try { S.closet=await closetApi('list'); } catch(e) { S.closet=[]; toast(e.message); } if(S.view==='you'&&S.youTab==='roupas')render(); }
+async function loadCloset() { try { S.closet=await closetApi('list'); } catch(e) { S.closet={pieces:[],looks:[]}; toast(e.message); } if(S.view==='you'&&S.youTab==='roupas')render(); }
 function roupasTab() {
   if(!S.closet)return '<p class="loading">Abrindo o guarda-roupa...</p>';
-  const all=S.closet, count=c=>all.filter(r=>r.category===c).length, loose=count('');
-  if(S.closetCat!=='all'&&!count(S.closetCat==='none'?'':S.closetCat))S.closetCat='all';
-  const cat=S.closetCat, list=cat==='all'?all:all.filter(r=>r.category===(cat==='none'?'':cat));
-  const chip=(key,label,n)=>`<button type="button" class="chip ${cat===key?'on':''}" aria-pressed="${cat===key}" data-closet-cat="${key}">${label}<small>${n}</small></button>`;
-  const chips=all.length?`<div class="chips closet-chips">${chip('all','Todas',all.length)}${Object.entries(closetCats).filter(([k])=>count(k)).map(([k,l])=>chip(k,l,count(k))).join('')}${loose?chip('none','Sem categoria',loose):''}</div>`:'';
+  const seg=tabs('closet-tab',S.closetTab,[['pecas',`Peças${S.closet.pieces.length?` ${S.closet.pieces.length}`:''}`],['looks',`Looks${S.closet.looks.length?` ${S.closet.looks.length}`:''}`]]);
+  return seg+(S.closetTab==='looks'?looksPane():piecesPane());
+}
+function piecesPane() {
+  const all=S.closet.pieces, inCat=c=>all.filter(r=>c==='none'?r.category==='':catMain(r.category)===c), loose=inCat('none').length;
+  if(S.closetCat!=='all'&&!inCat(S.closetCat).length){S.closetCat='all';S.closetSub='';}
+  const cat=S.closetCat, subs=closetSubs[cat]||{}, mine=cat==='all'?all:inCat(cat);
+  if(S.closetSub&&!mine.some(r=>catSub(r.category)===S.closetSub))S.closetSub='';
+  const list=(S.closetSub?mine.filter(r=>catSub(r.category)===S.closetSub):mine).slice();
+  if(S.closetSort!=='novo')list.sort((x,y)=>S.closetSort==='mais'?y.wears-x.wears:x.wears-y.wears||(x.last<y.last?-1:1));
+  const chip=(attr,key,on,label,n)=>`<button type="button" class="chip ${on?'on':''}" aria-pressed="${on}" data-closet-${attr}="${key}">${label}<small>${n}</small></button>`;
+  const chips=all.length?`<div class="chips closet-chips">${chip('cat','all',cat==='all','Todas',all.length)}${Object.entries(closetCats).filter(([k])=>inCat(k).length).map(([k,l])=>chip('cat',k,cat===k,l,inCat(k).length)).join('')}${loose?chip('cat','none',cat==='none','Sem categoria',loose):''}</div>`:'';
+  const subN=s=>mine.filter(r=>catSub(r.category)===s).length;
+  const subChips=Object.keys(subs).some(subN)?`<div class="chips closet-chips closet-sub">${chip('sub','',!S.closetSub,'Todas',mine.length)}${Object.entries(subs).filter(([s])=>subN(s)).map(([s,l])=>chip('sub',s,S.closetSub===s,l,subN(s))).join('')}</div>`:'';
   const add=`<label class="primary file-label">${icon('plus')}Adicionar peças<input type="file" id="closet-file" accept="image/jpeg,image/png,image/webp" multiple></label>`;
+  const sort=all.length>1?`<button type="button" class="chip" data-closet-sort>${icon('arrow-up-down')}${closetSorts[S.closetSort]}</button>`:'';
   const hint=loose&&cat==='all'?`<p class="muted small closet-hint">${plural(loose,'peça ainda sem categoria','peças ainda sem categoria')}. Toque numa peça para dar nome e categoria.</p>`:'';
-  const grid=list.length?`<div class="closet">${list.map(r=>`<button type="button" class="piece" data-piece="${r.id}"><img src="${pieceSrc(r,true)}" alt="${esc(r.name||closetCats[r.category]||'Peça')}" loading="lazy" width="200" height="200">${r.name?`<span>${esc(r.name)}</span>`:''}</button>`).join('')}</div>`
+  const grid=list.length?`<div class="closet">${list.map(r=>`<button type="button" class="piece" data-piece="${r.id}"><img src="${pieceSrc(r,true)}" alt="${pieceAlt(r)}" loading="lazy" width="200" height="200">${S.closetSort!=='novo'?`<b class="worn">${r.wears}×</b>`:''}${r.name?`<span>${esc(r.name)}</span>`:''}</button>`).join('')}</div>`
     :'<div class="empty"><p>Seu guarda-roupa começa aqui. Escolha várias fotos de uma vez; fundo branco ou recortado fica melhor.</p></div>';
-  return `<div class="bar-line closet-bar">${add}<span class="muted small">${all.length?plural(all.length,'peça','peças'):''}</span></div>${chips}${hint}${grid}`;
+  return `<div class="bar-line closet-bar">${add}${sort}</div>${chips}${subChips}${hint}${grid}`;
+}
+const lookSrc = (l,thumb) => `closet.php?action=file&look=${l.id}&v=${l.photo}${thumb?'&size=thumb':''}`;
+const lookPics = (l,max) => { if(l.photo)return `<div class="look-pics shot"><img src="${lookSrc(l,true)}" alt="Foto usando ${esc(l.name||'o look')}" loading="lazy"></div>`; const ps=l.pieces.map(pieceOf).filter(Boolean); return `<div class="look-pics" data-n="${Math.min(ps.length,max)}">${ps.slice(0,max).map(p=>`<img src="${pieceSrc(p,true)}" alt="${pieceAlt(p)}" loading="lazy">`).join('')}</div>`; };
+const lookWorn = l => l.pieces.length>0&&l.pieces.every(id=>pieceOf(id)?.last===S.today);
+function looksPane() {
+  const looks=S.closet.looks, any=S.closet.pieces.length;
+  const add=any?`<button type="button" class="primary" data-look-new>${icon('plus')}Montar look</button>`:'';
+  const grid=looks.length?`<div class="looks">${looks.map(l=>`<button type="button" class="look" data-look="${l.id}">${lookPics(l,4)}<span>${esc(l.name||'Look')}</span><small>${plural(l.pieces.length,'peça','peças')}</small></button>`).join('')}</div>`
+    :`<div class="empty"><p>${any?'Junte peças que combinam e guarde como um look, para não pensar duas vezes na hora de sair.':'Adicione algumas peças primeiro. Depois é só juntar as que combinam.'}</p></div>`;
+  return `<div class="bar-line closet-bar">${add}</div>${grid}`;
 }
 function pieceSheet(id) {
-  const r=(S.closet||[]).find(x=>x.id===id); if(!r)return;
-  sheet(r.name||'Peça',`<div class="piece-view"><img src="${pieceSrc(r)}" alt=""></div><form id="piece-form"><input type="hidden" name="piece" value="${r.id}">${input('name','Nome','text',r.name,'maxlength="80" placeholder="Opcional. Ex.: Polo preta"')}${select('category','Categoria',{'':'Sem categoria',...closetCats},r.category)}<div class="actions"><button type="button" class="secondary danger" data-piece-delete="${r.id}">Apagar</button><button type="submit" class="primary">Salvar</button></div></form>`,true);
+  const r=pieceOf(id); if(!r)return; const today=r.last===S.today;
+  sheet(r.name||'Peça',`<div class="piece-view"><img src="${pieceSrc(r)}" alt=""></div><div class="wear-line"><p class="muted small">${wornText(r)}</p><button type="button" class="chip ${today?'on':''}" aria-pressed="${today}" data-piece-wear="${r.id}">${icon('check')}${today?'Usei hoje':'Marcar que usei hoje'}</button></div><form id="piece-form"><input type="hidden" name="piece" value="${r.id}">${input('name','Nome','text',r.name,'maxlength="80" placeholder="Opcional. Ex.: Polo preta"')}${select('category','Categoria',catOptions(),r.category)}<div class="actions"><button type="button" class="secondary danger" data-piece-delete="${r.id}">Apagar</button><button type="submit" class="primary">Salvar</button></div></form>`,true);
+}
+function lookSheet(id) {
+  const l=S.closet.looks.find(x=>x.id===id); if(!l)return; const today=lookWorn(l);
+  const shot=`${l.photo?`<div class="look-shot"><img src="${lookSrc(l)}" alt="Você usando o look"></div>`:''}<div class="shot-line"><label class="secondary compact file-label">${icon('camera')}${l.photo?'Trocar a foto':'Anexar foto usando o look'}<input type="file" id="look-photo" data-for="${l.id}" accept="image/jpeg,image/png,image/webp"></label>${l.photo?`<button type="button" class="text-button danger" data-look-unphoto="${l.id}">Tirar a foto</button>`:''}</div>`;
+  sheet(l.name||'Look',`${shot}<div class="look-view">${l.pieces.map(pieceOf).filter(Boolean).map(p=>`<figure><img src="${pieceSrc(p,true)}" alt="${pieceAlt(p)}">${p.name?`<figcaption>${esc(p.name)}</figcaption>`:''}</figure>`).join('')}</div><div class="actions"><button type="button" class="secondary danger" data-look-delete="${l.id}">Apagar</button><button type="button" class="secondary" data-look-edit="${l.id}">Editar</button><button type="button" class="primary" data-look-wear="${l.id}">${icon('check')}${today?'Desmarcar hoje':'Usei hoje'}</button></div>`,true);
+}
+function lookEditor(id) {
+  const l=S.closet.looks.find(x=>x.id===id), has=new Set(l?.pieces||[]), all=S.closet.pieces;
+  const groups=[...Object.entries(closetCats),['','Sem categoria']].map(([k,label])=>[label,all.filter(p=>catMain(p.category)===k)]).filter(([,ps])=>ps.length);
+  sheet(l?'Editar look':'Montar look',`<form id="look-form"><input type="hidden" name="look" value="${l?.id||''}">${input('name','Nome','text',l?.name||'','maxlength="80" placeholder="Opcional. Ex.: Jogo de domingo"')}${groups.map(([label,ps])=>`<fieldset class="picker"><legend>${label}</legend><div>${ps.map(p=>`<label class="pick"><input type="checkbox" name="p" value="${p.id}" ${has.has(p.id)?'checked':''} aria-label="${pieceAlt(p)}"><img src="${pieceSrc(p,true)}" alt="" loading="lazy"></label>`).join('')}</div></fieldset>`).join('')}<p class="error" role="alert"></p><div class="actions"><button type="button" class="secondary close-dialog">Cancelar</button><button type="submit" class="primary">Salvar look</button></div></form>`,true);
 }
 async function addPieces(files) {
-  const cat=closetCats[S.closetCat]?S.closetCat:''; let ok=0, bad='';
+  const cat=closetCats[S.closetCat]?S.closetCat+(S.closetSub?':'+S.closetSub:''):''; let ok=0, bad='';
   status('saving');
   for(const f of files) {
     try {
@@ -559,7 +596,7 @@ async function addPieces(files) {
     } catch(e) { bad=e.message; }
   }
   status(''); render();
-  toast(bad?`${plural(ok,'peça guardada','peças guardadas')}, ${files.length-ok} não: ${bad}`:plural(ok,'peça guardada','peças guardadas')+(cat?` em ${closetCats[cat]}.`:'.'));
+  toast(bad?`${plural(ok,'peça guardada','peças guardadas')}, ${files.length-ok} não: ${bad}`:plural(ok,'peça guardada','peças guardadas')+(cat?` em ${catOptions()[cat]}.`:'.'));
 }
 function youView() {
   const list=[['progresso','Progresso'],['metas','Metas'],['loja','Recompensas'],['roupas','Roupas'],['notas','Notas'],['memoria','Memória']], needs=['progresso','metas'].includes(S.youTab);
@@ -1043,8 +1080,19 @@ const actions = {
   backup:async()=>download(JSON.stringify(await api('export'),null,2),`controlevida-${S.today}.json`,'application/json'),
   migrate:async b=>{b.disabled=true;try{const r=await api('migrate',{});await refresh();toast(importSummary(r.finance.new_records,r));}finally{b.disabled=false;}},
   strava:runStrava,
-  closetCat:b=>{S.closetCat=b.dataset.closetCat;render();},
+  closetTab:b=>{S.closetTab=b.dataset.closetTab;render();},
+  closetCat:b=>{S.closetCat=b.dataset.closetCat;S.closetSub='';render();},
+  closetSub:b=>{S.closetSub=b.dataset.closetSub;render();},
+  closetSort:()=>{const k=Object.keys(closetSorts);S.closetSort=k[(k.indexOf(S.closetSort)+1)%k.length];render();},
   piece:b=>pieceSheet(b.dataset.piece),
+  pieceWear:async b=>{const id=b.dataset.pieceWear,on=pieceOf(id)?.last!==S.today;S.closet=await closetApi('wear',{id,day:S.today,on});render();pieceSheet(id);toast(on?'Marcada como usada hoje.':'Desmarcada.');},
+  lookNew:()=>lookEditor(),
+  look:b=>lookSheet(b.dataset.look),
+  lookEdit:b=>lookEditor(b.dataset.lookEdit),
+  lookWear:async b=>{const id=b.dataset.lookWear,l=S.closet.looks.find(x=>x.id===id),on=!lookWorn(l);S.closet=await closetApi('look_wear',{id,day:S.today,on});closeSheet();render();toast(on?'Look de hoje anotado.':'Desmarcado.');},
+  lookDelete:b=>sheet('Apagar este look?',`<p class="muted">As peças continuam no guarda-roupa.</p><div class="actions"><button type="button" class="secondary danger" data-look-yes="${b.dataset.lookDelete}">Apagar</button><button type="button" class="primary close-dialog">Manter</button></div>`),
+  lookUnphoto:async b=>{const id=b.dataset.lookUnphoto;S.closet=await closetApi('look_unphoto',{id});render();lookSheet(id);toast('Foto tirada do look.');},
+  lookYes:async b=>{S.closet=await closetApi('look_delete',{id:b.dataset.lookYes});closeSheet();render();toast('Look apagado.');},
   pieceDelete:b=>sheet('Apagar esta peça?',`<p class="muted">A foto sai do servidor e não volta.</p><div class="actions"><button type="button" class="secondary danger" data-piece-yes="${b.dataset.pieceDelete}">Apagar</button><button type="button" class="primary close-dialog">Manter</button></div>`),
   pieceYes:async b=>{S.closet=await closetApi('delete',{id:b.dataset.pieceYes});closeSheet();render();toast('Peça apagada.');},
   photoDelete:b=>sheet('Apagar esta foto?',`<p class="muted">Ela sai do servidor e não volta.</p><div class="actions"><button type="button" class="secondary danger" data-photo-yes="${b.dataset.photoDelete}">Apagar</button><button type="button" class="primary close-dialog">Manter</button></div>`),
@@ -1073,6 +1121,7 @@ document.addEventListener('change',async event=>{
     if(el.name==='pick')countStatement();
     if(!file)return;
     if(el.id==='closet-file')await addPieces([...el.files]);
+    if(el.id==='look-photo'){if(file.size>12582912)throw new Error('Imagem muito grande. O limite é 12 MB.');const id=el.dataset.for,body=new FormData();body.append('id',id);body.append('foto',file);status('saving');S.closet=await closetApi('look_photo',body);status('');render();lookSheet(id);toast('Foto guardada no look.');}
     if(el.id==='photo-file'){if(file.size>12582912)throw new Error('Imagem muito grande. O limite é 12 MB.');status('saving');const body=new FormData();body.append('foto',file);body.append('day',S.today);S.photos=await photoApi('upload',body);status('');render();toast('Foto guardada.');}
     if(el.id==='import-file'){if(file.size>5000000)throw new Error('Arquivo muito grande.');const r=await api('import',JSON.parse(await file.text()));await refresh();toast(importSummary(r.new_records,r.state));}
     if(el.id==='statement-file'){S.statement=(await api('statement_preview',{csv:await file.text()})).rows;statementPreview();}
@@ -1101,6 +1150,7 @@ const forms = {
   'assistant-form':async(form,fd)=>{const body={chat_only:fd.get('chat_only')==='on'};if(fd.get('api_key'))body.api_key=String(fd.get('api_key')).trim();await api('assistant',body);await refresh();paintChat();toast('Assistente atualizado.');},
   'vacation-form':async(form,fd)=>{await api('vacation',{on:true,from:fd.get('from'),to:fd.get('to'),kinds:fd.getAll('kinds')});await refresh(true);toast('Férias marcadas. Bom descanso!');},
   'reminders-form':async(form,fd)=>{S.settings.reminders=await api('reminders',{on:true,morning:fd.get('morning'),evening:fd.get('evening'),weekly:fd.get('weekly')==='on'});toast('Horários salvos.');},
+  'look-form':async(form,fd)=>{const pieces=fd.getAll('p');if(!pieces.length)throw new Error('Escolha pelo menos uma peça.');if(pieces.length>12)throw new Error('Um look leva até 12 peças.');const fresh=!fd.get('look');S.closet=await closetApi('look_save',{id:fd.get('look'),name:String(fd.get('name')||'').trim(),pieces});S.closetTab='looks';closeSheet();render();if(fresh)lookSheet(S.closet.saved);toast(fresh?'Look guardado. Se quiser, anexe uma foto usando ele.':'Look guardado.');},
   'piece-form':async(form,fd)=>{S.closet=await closetApi('update',{id:fd.get('piece'),name:String(fd.get('name')||'').trim(),category:fd.get('category')});closeSheet();render();toast('Peça salva.');},
   'budget-form':async(form,fd)=>{const b={};for(const [k,v] of fd.entries())if(k.startsWith('b:')&&String(v).trim())b[k.slice(2)]=cents(v);S.settings.budgets=await api('budgets',{budgets:b});closeSheet();render();toast('Orçamento salvo.');},
   'settings-form':async(form,fd)=>{await api('settings',{initial_balance_cents:cents(fd.get('balance')),categories:fd.get('categories').split('\n').map(s=>s.trim()).filter(Boolean)});await refresh();toast('Ajustes salvos.');},
