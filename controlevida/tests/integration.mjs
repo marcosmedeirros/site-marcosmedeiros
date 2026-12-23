@@ -17,13 +17,32 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
   const origin=`http://127.0.0.1:${port}`,base=origin+'/controlevida';
   const password=randomBytes(20).toString('hex');
   // A stand-in for the Claude API: first it asks to save a memory, then it answers.
-  const fakeCalls=[], photoCalls=[];
+  const fakeCalls=[], photoCalls=[], photoChat=[];
   const fake=createHttpServer((req,res)=>{let body='';req.on('data',d=>body+=d);req.on('end',()=>{
     // Conferência da chave ao salvar: GET /v1/models. Chave com "bad" é recusada.
     if(req.url.startsWith('/v1/models')){const bad=String(req.headers.authorization||'').includes('bad');res.writeHead(bad?401:200,{'Content-Type':'application/json'});res.end(JSON.stringify(bad?{type:'error',error:{type:'authentication_error',message:'invalid x-api-key'}}:{data:[],has_more:false,first_id:null,last_id:null}));return;}
     // Foto do prato: uma pergunta com imagem, respondida em JSON. Fica fora da conta das chamadas do chat.
     const asked=JSON.parse(body||'{}');
     if(asked.messages?.[0]?.content?.[0]?.type==='image'){photoCalls.push(asked);res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'msg_foto',type:'message',role:'assistant',model:'claude-opus-5-5',content:[{type:'text',text:photoCalls.length===1?'{"title": "Frango grelhado com arroz", "protein_g": 42, "junk": false}':'{"title": ""}'}],stop_reason:'end_turn',stop_sequence:null,usage:{input_tokens:900,output_tokens:30}}));return;}
+    // Conversa com foto: o assistente recebe a imagem com o código dela, guarda a peça, troca o tema e anota água.
+    const blocks=Array.isArray(asked.messages?.at(-1)?.content)?asked.messages.at(-1).content:[];
+    // "RODE [[ferramenta, entrada], ...]": o assistente de mentira chama exatamente isso e devolve o que cada uma respondeu.
+    const order=blocks.map(b=>b.type==='text'&&b.text.startsWith('RODE ')?b.text.slice(5):null).find(Boolean), ran=blocks.filter(b=>b.type==='tool_result'&&String(b.tool_use_id).startsWith('tu_run'));
+    if(order||ran.length){
+      const content=order?JSON.parse(order).map((c,i)=>({type:'tool_use',id:'tu_run_'+i,name:c[0],input:c[1]})):[{type:'text',text:JSON.stringify(ran.map(r=>({error:!!r.is_error,out:r.content})))}];
+      res.writeHead(200,{'Content-Type':'application/json'});
+      res.end(JSON.stringify({id:'msg_run',type:'message',role:'assistant',model:'claude-opus-5-5',content,stop_reason:order?'tool_use':'end_turn',stop_sequence:null,usage:{input_tokens:800,output_tokens:40}}));
+      return;
+    }
+    const sawImage=blocks.some(b=>b.type==='image'), toolBack=blocks.some(b=>b.type==='tool_result'&&String(b.tool_use_id).startsWith('tu_foto'));
+    if(sawImage||toolBack){
+      photoChat.push(asked);
+      const code=(blocks.map(b=>b.type==='text'?b.text.match(/código ([a-f0-9]{12})/):null).find(Boolean)||[])[1];
+      const content=sawImage?[{type:'tool_use',id:'tu_foto_1',name:'salvar_peca',input:{foto:code,name:'Tênis branco',category:'tenis'}},{type:'tool_use',id:'tu_foto_2',name:'preferencias',input:{theme:'bento'}},{type:'tool_use',id:'tu_foto_3',name:'registrar_agua',input:{ml:250}},{type:'tool_use',id:'tu_foto_4',name:'guarda_roupa',input:{}}]:[{type:'text',text:'Guardei o tênis.'}];
+      res.writeHead(200,{'Content-Type':'application/json'});
+      res.end(JSON.stringify({id:'msg_foto_chat',type:'message',role:'assistant',model:'claude-opus-5-5',content,stop_reason:sawImage?'tool_use':'end_turn',stop_sequence:null,usage:{input_tokens:1200,output_tokens:40}}));
+      return;
+    }
     fakeCalls.push({headers:req.headers,body:JSON.parse(body||'{}')});
     const usage={input_tokens:1000,output_tokens:50,cache_read_input_tokens:900,cache_creation_input_tokens:100};
     const first=fakeCalls.length%2===1;
@@ -831,6 +850,89 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal((await get('list')).filter(r=>r.kind==='meal').length,antes,'the guess is not a record until the person saves it');
     res=await api('meal_photo',{image:pixel});
     assert.equal(res.status,422);assert.match((await res.json()).error,/Não reconheci comida/);
+    // Foto na conversa: vai junto da mensagem, o assistente vê e guarda com as ferramentas do chat.
+    const comFotos=(text,files,token=csrf)=>{const form=new FormData();form.append('text',text);for(const [bytes,tipo] of files)form.append('fotos[]',new Blob([bytes],{type:tipo}),'foto');return request(`${base}/api.php?action=chat_send`,{method:'POST',headers:{'X-CSRF-Token':token},body:form});};
+    const png=Buffer.from(pixel,'base64');
+    assert.equal((await comFotos('oi',[[png,'image/png']],'errado')).status,403,'photos need the form token too');
+    assert.equal((await comFotos('',[[Buffer.from('nao sou imagem'),'text/plain']])).status,400,'only real images');
+    assert.equal((await comFotos('',Array(7).fill([png,'image/png']))).status,400,'at most six a message');
+    assert.equal((await comFotos('',[])).status,400,'nothing typed and nothing attached is not a message');
+    res=await comFotos('Guarda esse tênis',[[png,'image/png']]);
+    const sent=(await res.json()).data;
+    assert.equal(sent.reply,'Guardei o tênis.');
+    assert.deepEqual(sent.changed,['salvar_peca','preferencias','registrar_agua'],'a pure look-up is not reported as a change');
+    assert.equal(sent.photos.length,1);
+    const [asked1,asked2]=photoChat.slice(-2);
+    const seen=asked1.messages.at(-1).content;
+    assert.deepEqual(seen.map(b=>b.type),['text','image','text']);
+    assert.ok(seen[0].text.includes(sent.photos[0]),'the photo arrives with its code');
+    assert.match(seen[1].source.media_type,/^image\/(jpeg|png)$/);
+    assert.equal(seen[2].text,'Guarda esse tênis');
+    assert.ok(['salvar_look','usar_roupa','fotos_de_evolucao','ajustar_fit','registrar_medida','modo_ferias','orcamento'].every(n=>asked1.tools.some(x=>x.name===n)),'the chat carries the tools the screens have');
+    const closetBack=JSON.parse(asked2.messages.at(-1).content.find(b=>b.tool_use_id==='tu_foto_4').content);
+    assert.ok(closetBack.pieces.some(p=>p.name==='Tênis branco'),'and reads the wardrobe back');
+    let guarda=(await(await request(`${base}/closet.php?action=list`)).json()).data.pieces;
+    const tenisChat=guarda.find(p=>p.name==='Tênis branco');
+    assert.equal(tenisChat.category,'tenis','the piece was really saved from the attached photo');
+    assert.equal((await request(`${base}/closet.php?action=file&id=${tenisChat.id}`)).status,200);
+    boot=await get('bootstrap');
+    assert.equal(boot.settings.theme,'bento','the theme changed by asking');
+    assert.equal(boot.settings.fit.water[boot.today],250);
+    const falas=await get('chat_history');
+    assert.deepEqual(falas.filter(m=>m.role==='user').at(-1).photos,sent.photos,'the conversation shows the photo again');
+    res=await request(`${base}/api.php?action=chat_file&id=${sent.photos[0]}`);
+    assert.equal(res.status,200);assert.match(res.headers.get('content-type'),/^image\//);
+    assert.equal((await fetch(`${base}/api.php?action=chat_file&id=${sent.photos[0]}`)).status,401,'attachments are as private as the rest');
+    assert.equal((await request(`${base}/api.php?action=chat_file&id=000000000000`)).status,404);
+    // Só a foto sem texto também vale, e a conversa do dia continua inteira.
+    assert.equal((await comFotos('',[[png,'image/png']])).status,200);
+    assert.equal(photoChat.at(-2).messages.filter(m=>Array.isArray(m.content)&&m.content.some(b=>b.type==='image')).length,2);
+    // Cada ferramenta que só o chat tem, rodada de verdade contra o app.
+    const rode=async calls=>{const r=await(await api('chat_send',{text:'RODE '+JSON.stringify(calls)})).json();return {changed:r.data.changed,out:JSON.parse(r.data.reply).map(x=>x.error?{error:x.out}:JSON.parse(x.out))};};
+    const codigo=sent.photos[0];
+    let r1=await rode([['guarda_roupa',{}],['consultar_fit',{}],['preferencias',{}],['orcamento',{}],['fotos_de_evolucao',{acao:'listar'}]]);
+    assert.deepEqual(r1.changed,[],'looking is not changing');
+    const P=r1.out[0].pieces[0].id;
+    r1=await rode([
+      ['salvar_peca',{id:P,name:'Tênis de corrida'}],
+      ['salvar_look',{name:'Corrida',pieces:[P],foto:codigo}],
+      ['usar_roupa',{peca_id:P,day:'2026-10-10'}],
+      ['fotos_de_evolucao',{acao:'guardar',foto:codigo,day:'2026-10-10'}],
+      ['registrar_medida',{weight_kg:80.5,day:'2026-10-10'}],
+      ['registrar_sessao',{title:'Peito',day:'2026-10-10',duration_min:30,exercises:[{name:'Flexão',sets:[{reps:12,kg:0},{reps:10,kg:0}]}]}],
+      ['ajustar_fit',{targets:{protein_g:150,water_ml:2500},routines:[{name:'Ficha A',exercises:[{name:'Flexão',sets:3,reps:12}]}]}],
+      ['registrar_agua',{ml:500,day:'2026-10-10'}],['registrar_agua',{ml:300,day:'2026-10-10'}],
+      ['orcamento',{set:[{category:'Lazer',amount_cents:30000}]}],
+      ['preferencias',{modules_off:['dinheiro'],categories:['Casa','Lazer']}],
+      ['modo_ferias',{on:true,from:'2027-02-01',to:'2027-02-05',kinds:['habitos']}],
+      ['apagar_roupa',{}],['salvar_peca',{name:'sem foto'}],['salvar_peca',{foto:'000000000000'}],['salvar_look',{name:'vazio'}],
+    ]);
+    assert.deepEqual(r1.out.slice(0,12).filter(x=>x.error),[],'every chat tool does its job');
+    assert.ok(r1.out.slice(12).every(x=>x.error),'and says what is missing instead of guessing');
+    assert.match(r1.out[13].error,/mandar a foto/);
+    assert.equal(r1.out[8].total_ml,800,'water adds up');
+    const lookId=r1.out[1].saved;
+    let estado=(await(await request(`${base}/closet.php?action=list`)).json()).data;
+    assert.deepEqual([estado.pieces.find(p=>p.id===P).name,estado.pieces.find(p=>p.id===P).wears],['Tênis de corrida',1]);
+    assert.ok(estado.looks.find(l=>l.id===lookId).photo,'the look keeps the attached photo');
+    assert.equal((await request(`${base}/closet.php?action=file&look=${lookId}`)).status,200);
+    let evolucao=(await(await request(`${base}/photos.php?action=list`)).json()).data;
+    assert.ok(evolucao.some(f=>f.day==='2026-10-10'),'the progress photo is where the screen looks for it');
+    boot=await get('bootstrap');
+    assert.deepEqual([boot.settings.fit.targets.protein_g,boot.settings.fit.routines[0].name,boot.settings.budgets.Lazer,boot.settings.modules_off,boot.settings.categories,boot.settings.vacation.from],[150,'Ficha A',30000,['dinheiro'],['Casa','Lazer'],'2027-02-01']);
+    r1=await rode([['consultar_fit',{}]]);
+    assert.equal(r1.out[0].measures.at(-1).weight_kg,80.5);
+    assert.equal(r1.out[0].sessions.at(-1).exercises[0].sets.length,2);
+    r1=await rode([['modo_ferias',{on:false}],['orcamento',{set:[{category:'Lazer',amount_cents:0}]}],['preferencias',{modules_off:[]}],['ajustar_fit',{routines:[],targets:{protein_g:0,water_ml:0}}],['registrar_agua',{ml:0,modo:'total',day:'2026-10-10'}],['fotos_de_evolucao',{acao:'apagar',id:evolucao.find(f=>f.day==='2026-10-10').id}],['apagar_roupa',{look_id:lookId}]]);
+    assert.deepEqual(r1.out.filter(x=>x.error),[]);
+    estado=(await(await request(`${base}/closet.php?action=list`)).json()).data;
+    assert.equal(estado.looks.length,0);
+    assert.equal((await request(`${base}/closet.php?action=file&look=${lookId}`)).status,404);
+    await archiveAll((await get('list')).filter(r=>['measure','session'].includes(r.kind)));
+    guarda=estado.pieces;
+    for(const p of guarda.filter(p=>p.name.startsWith('Tênis')))await request(`${base}/closet.php?action=delete`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({id:p.id})});
+    await api('prefs',{theme:'padrao'});
+    await api('water',{day:boot.today,ml:0});
     await api('assistant',{api_key:'',chat_only:false});
     await archiveAll((await get('list')).filter(r=>r.kind==='memory'));
   });  await t.test('web installer is key-protected, one-time, and leaves nothing behind on failure',async()=>{

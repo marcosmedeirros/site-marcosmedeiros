@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/tools.php';
+require_once __DIR__ . '/chattools.php';
 
 // O chat dentro do app: Claude com as mesmas ferramentas do conector MCP.
 // Cada dia é uma conversa nova com a API; a continuidade vem da memória,
@@ -49,6 +50,11 @@ Como trabalhar:
 - Comida que for besteira (lanche, delivery, doce, fritura): refeição com junk true. Alimentação é qualitativa: sem calorias.
 - Dinheiro: registre lançamentos e fotos do patrimônio quando ele contar; nunca mova dinheiro.
 - Arquivar ou trocar recompensa só com pedido claro dele.
+- Fotos: ele pode mandar fotos na conversa. Cada uma chega com um código; use esse código no campo foto das ferramentas. Roupa sozinha (em cabide, no chão, recortada): cadastre como peça do guarda-roupa com salvar_peca, dando você o nome curto e a categoria pelo que vê. Várias roupas de uma vez: uma peça por foto, sem perguntar uma a uma. Ele vestido: pergunte em uma linha se é a foto de um look ou foto de evolução, a não ser que ele já tenha dito. Prato de comida: registre a refeição (salvar_registro, kind meal), com a proteína estimada se ele usa a meta de proteína. Nunca comente o corpo dele numa foto, a não ser que ele peça.
+- Guarda-roupa: guarda_roupa lista peças e looks; salvar_look monta um look com as peças; usar_roupa marca o que ele vestiu. Para sugerir o que vestir, consulte antes e sugira só peças que existem.
+- Treino e comida: consultar_fit mostra fichas, metas, água, medidas e sessões; ajustar_fit muda fichas, favoritas, metas e plano de corrida; registrar_agua, registrar_medida e registrar_sessao anotam o dia.
+- O app em si: preferencias troca o tema e liga ou desliga módulos; modo_ferias pausa o que se repete; orcamento define o limite do mês por categoria.
+- Apagar (peça, look, foto) não tem volta: só com pedido claro, e diga o que apagou.
 - Para lembrar o que foi dito em outro dia, use buscar_conversas.
 - Responda curto. Listas só quando ajudam. Comemore o que ele cumpriu; quando ele voltar depois de dias fora, receba bem, sem cobrar.
 TXT;
@@ -80,7 +86,19 @@ function cv_chat_context(string $user, string $day): string {
 }
 
 function cv_chat_tools(): array {
-    return array_map(fn($t) => ['name' => $t['name'], 'description' => $t['description'], 'inputSchema' => $t['inputSchema']], array_values(array_filter(cv_tool_schema(), fn($t) => $t['name'] !== 'consultar_painel')));
+    static $tools = null;
+    return $tools ??= array_map(fn($t) => ['name' => $t['name'], 'description' => $t['description'], 'inputSchema' => $t['inputSchema']], array_merge(array_values(array_filter(cv_tool_schema(), fn($t) => $t['name'] !== 'consultar_painel')), cv_chat_extra_schema()));
+}
+
+// A mensagem guardada só aponta para as fotos; a imagem entra na hora de falar com a API.
+function cv_chat_expand(string $user, $content) {
+    if (!is_array($content)) return $content;
+    $out = [];
+    foreach ($content as $b) {
+        if (is_array($b) && ($b['type'] ?? '') === 'cv_image') array_push($out, ...cv_attach_blocks($user, (string)($b['id'] ?? '')));
+        else $out[] = $b;
+    }
+    return $out;
 }
 
 // Uma ferramenta pedida e nunca respondida (o servidor caiu no meio) trava a conversa do dia:
@@ -104,22 +122,26 @@ function cv_chat_mend(array $messages): array {
 }
 
 // One turn: the person's message in, the assistant's reply out, tools run in between.
-function cv_chat_send(string $user, string $text): array {
+function cv_chat_send(string $user, string $text, ?callable $photos = null): array {
     $text = trim(cv_text($text, 8000));
-    if ($text === '') cv_fail('Escreva uma mensagem.');
     $client = cv_chat_client($user);
     $day = cv_chat_today();
     $name = (string)(cv_query('SELECT name FROM cv_users WHERE id=?', [$user])->fetchColumn() ?: 'Marcos');
     $rows = cv_chat_rows($user, $day);
     if (!$rows) { cv_chat_add($user, $day, 'context', cv_chat_context($user, $day)); $rows = cv_chat_rows($user, $day); }
-    cv_chat_add($user, $day, 'user', [['type' => 'text', 'text' => $text]], $text);
+    // As fotos só são guardadas depois de saber que há chave e conversa para recebê-las.
+    $ids = $photos ? $photos() : [];
+    if ($text === '' && !$ids) cv_fail('Escreva uma mensagem.');
+    $blocks = array_map(fn($id) => ['type' => 'cv_image', 'id' => $id], $ids);
+    $blocks[] = ['type' => 'text', 'text' => $text !== '' ? $text : '(mandou ' . (count($ids) > 1 ? 'as fotos' : 'a foto') . ' sem escrever nada)'];
+    cv_chat_add($user, $day, 'user', $blocks, $text);
     $rows = cv_chat_rows($user, $day);
 
     $context = ''; $messages = [];
     foreach ($rows as $r) {
         $content = json_decode($r['content'], true, 64, JSON_THROW_ON_ERROR);
         if ($r['role'] === 'context') { $context = $content; continue; }
-        $messages[] = ['role' => $r['role'] === 'assistant' ? 'assistant' : 'user', 'content' => $content];
+        $messages[] = ['role' => $r['role'] === 'assistant' ? 'assistant' : 'user', 'content' => $r['role'] === 'user' ? cv_chat_expand($user, $content) : $content];
     }
     $messages = cv_chat_mend($messages);
     $system = [['type' => 'text', 'text' => cv_chat_rules($name)], ['type' => 'text', 'text' => $context]];
@@ -167,8 +189,9 @@ function cv_chat_send(string $user, string $text): array {
             $input = is_array($b->input) ? $b->input : [];
             try {
                 if (!in_array($b->name, array_column(cv_chat_tools(), 'name'), true)) cv_fail('Ferramenta desconhecida.');
-                $out = cv_tool_run($user, $b->name, $input, 'chat');
-                if (!in_array($b->name, CV_READ_TOOLS, true)) $changed[] = $b->name;
+                $extra = in_array($b->name, cv_chat_extra_names(), true);
+                $out = $extra ? cv_chat_extra_run($user, $b->name, $input) : cv_tool_run($user, $b->name, $input, 'chat');
+                if (!($extra ? cv_chat_extra_reads($b->name, $input) : in_array($b->name, CV_READ_TOOLS, true))) $changed[] = $b->name;
                 $results[] = ['type' => 'tool_result', 'toolUseID' => $b->id, 'content' => json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
             } catch (DomainException $e) {
                 $results[] = ['type' => 'tool_result', 'toolUseID' => $b->id, 'content' => $e->getMessage(), 'isError' => true];
@@ -182,14 +205,22 @@ function cv_chat_send(string $user, string $text): array {
         cv_chat_add($user, $day, 'tool', $results);
     }
     if ($reply === '' && $step >= CV_CHAT_MAX_STEPS) $reply = 'Fiz várias coisas e parei aqui. Quer que eu continue?';
-    return ['reply' => $reply, 'changed' => array_values(array_unique($changed)), 'usage' => $usage];
+    return ['reply' => $reply, 'changed' => array_values(array_unique($changed)), 'usage' => $usage, 'photos' => $ids];
 }
 
 // The visible conversation: what each side said, oldest first.
 function cv_chat_history(string $user, int $limit = 60): array {
     cv_chat_table();
-    $rows = cv_query("SELECT day,role,text,created_at FROM cv_messages WHERE user_id=? AND role IN ('user','assistant','note') AND text<>'' ORDER BY seq DESC LIMIT " . max(1, min($limit, 200)), [$user])->fetchAll();
-    return array_reverse($rows);
+    $rows = cv_query("SELECT day,role,text,created_at,content FROM cv_messages WHERE user_id=? AND (role='user' OR (role IN ('assistant','note') AND text<>'')) ORDER BY seq DESC LIMIT " . max(1, min($limit, 200)), [$user])->fetchAll();
+    $out = [];
+    foreach (array_reverse($rows) as $r) {
+        $photos = [];
+        if ($r['role'] === 'user' && str_contains($r['content'], 'cv_image')) foreach (json_decode($r['content'], true) ?: [] as $b) if (is_array($b) && ($b['type'] ?? '') === 'cv_image') $photos[] = $b['id'];
+        if ($r['text'] === '' && !$photos) continue;
+        unset($r['content']);
+        $out[] = $r + ($photos ? ['photos' => $photos] : []);
+    }
+    return $out;
 }
 
 // Tokens per day, to see what the chat costs before deciding model and effort.

@@ -65,3 +65,16 @@ O tema Creme (preto e creme) é anterior a esta lista e continua disponível.
 Em Ajustes → Módulos dá para desligar partes do app: Agenda, Assistente, Treino, Alimentação, Dinheiro,
 Metas, Recompensas, Guarda-roupa, Notas e Evolução. Desligar só tira das telas e dos menus; os dados
 continuam guardados (`settings.modules_off`, pela mesma ação `prefs`).
+
+## Tudo pelo chat
+
+O que nas telas é botão também se pede na conversa com o assistente (Assistente, no menu):
+
+- **Fotos**: o clipe ao lado do campo de texto manda até 6 fotos por mensagem. Cada foto chega ao assistente com um código; ele cadastra a peça do guarda-roupa (nome e categoria pelo que vê), guarda a foto de um look, salva foto de evolução ou registra o prato.
+- **Guarda-roupa**: listar, renomear, mudar categoria, montar look, marcar que usou, apagar (só com pedido claro).
+- **Treino e comida**: fichas, favoritas, metas de proteína e água, plano de corrida, água do dia, medidas (peso e cintura) e treino feito com cargas.
+- **O app**: trocar o tema, ligar e desligar módulos, categorias de dinheiro, modo férias e orçamento do mês.
+
+Como funciona por dentro: a foto anexada fica 7 dias em `data_dir/anexos` (a original e uma cópia menor), só para o dono logado. A cópia menor é a que vai para a API do Claude, junto da conversa do dia; a original é a que vira a peça, o look ou a foto de evolução. A mensagem guardada só aponta para a foto. Essas ferramentas existem só no chat do app (`server/chattools.php`), não no conector MCP, porque dependem da foto anexada. Código compartilhado com as telas: `server/media.php`.
+
+Ficou de fora do chat: importar extrato do Nubank (arquivo CSV), ligar lembretes no celular (depende do aparelho) e o Quadro.

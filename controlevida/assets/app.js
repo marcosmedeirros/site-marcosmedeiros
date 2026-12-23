@@ -63,7 +63,7 @@ async function api(action, body, params={}) {
   const url = new URL('api.php',location.href); url.searchParams.set('action',action);
   for (const [k,v] of Object.entries(params)) url.searchParams.set(k,v);
   let res;
-  try { res=await fetch(url,{credentials:'same-origin',cache:'no-store',method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':S.csrf},body:body===undefined?undefined:JSON.stringify(body)}); }
+  try { res=await fetch(url,{credentials:'same-origin',cache:'no-store',method:body===undefined?'GET':'POST',headers:body===undefined?{}:body instanceof FormData?{'X-CSRF-Token':S.csrf}:{'Content-Type':'application/json','X-CSRF-Token':S.csrf},body:body===undefined?undefined:body instanceof FormData?body:JSON.stringify(body)}); }
   catch { status('offline'); throw new Error('Sem conexão. A alteração ainda não foi salva.'); }
   const data=await res.json().catch(()=>({error:'Resposta inesperada do servidor.'}));
   if(!res.ok || !data.ok) {
@@ -817,18 +817,40 @@ function historyView() {
 
 /* ---- Assistente ---- */
 const chatText = t => esc(t).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
-const savedLabels = {salvar_registro:'Registro salvo',concluir_registro:'Marcado',arquivar_registro:'Arquivado',mudar_dia:'Dia trocado',trocar_recompensa:'Recompensa trocada',definir_desafio:'Desafio definido'};
+const savedLabels = {salvar_registro:'Registro salvo',concluir_registro:'Marcado',arquivar_registro:'Arquivado',mudar_dia:'Dia trocado',trocar_recompensa:'Recompensa trocada',definir_desafio:'Desafio definido',cardapio:'Cardápio salvo',salvar_peca:'Peça no guarda-roupa',salvar_look:'Look salvo',usar_roupa:'Uso marcado',apagar_roupa:'Apagado do guarda-roupa',fotos_de_evolucao:'Foto de evolução',ajustar_fit:'Treino e comida ajustados',registrar_agua:'Água anotada',registrar_medida:'Medida salva',registrar_sessao:'Treino registrado',preferencias:'Preferências mudadas',modo_ferias:'Férias ajustadas',orcamento:'Orçamento salvo'};
+const chatSrc = p => /^data:/.test(p)?p:`api.php?action=chat_file&id=${encodeURIComponent(p)}`;
+const CHAT_PHOTOS = 6;
+// A foto vai inteira quando já é leve; senão é reduzida aqui, e o recorte com fundo transparente continua PNG.
+async function chatPhoto(file) {
+  const img=await createImageBitmap(file).catch(()=>null); if(!img)throw new Error('Não consegui ler essa imagem.');
+  const draw=(side,type)=>{const k=Math.min(1,side/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));const x=c.getContext('2d');if(type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);}x.drawImage(img,0,0,c.width,c.height);return c;};
+  const shot=(side,type)=>new Promise(done=>draw(side,type).toBlob(done,type,.86));
+  const alpha=file.type==='image/png'||file.type==='image/webp', light=/^image\/(jpeg|png|webp)$/.test(file.type)&&file.size<=2500000&&Math.max(img.width,img.height)<=2000;
+  let blob=light?file:await shot(1600,alpha?'image/png':'image/jpeg');
+  if(blob&&alpha&&blob.size>4000000)blob=await shot(1600,'image/jpeg');
+  if(!blob)throw new Error('Não consegui preparar essa imagem.');
+  return {blob,thumb:draw(200,'image/jpeg').toDataURL('image/jpeg',.72)};
+}
+async function addChatFiles(files) {
+  S.chatFiles=S.chatFiles||[];
+  for(const f of files) {
+    if(S.chatFiles.length>=CHAT_PHOTOS){toast(`Até ${CHAT_PHOTOS} fotos por mensagem.`);break;}
+    try{S.chatFiles.push(await chatPhoto(f));}catch(e){toast(e.message);}
+  }
+  paintChat(true);
+}
 const starters = ['O que tenho hoje?','Tomei o Levoide e acordei 7:30','Como foi minha semana?','Hoje não consigo treinar, passa para amanhã'];
 const chatReady = () => !!S.settings.assistant?.configurado;
 const chatDay = day => day===S.today?'Hoje':day===shift(S.today,-1)?'Ontem':longDate(day);
 function chatMarkup() {
   const ready=chatReady(), list=S.chat||[]; let last='';
   const talkLines=list.map(m=>{const line=m.day!==last?`<p class="chat-day">${esc(chatDay(m.day))}</p>`:'';last=m.day;
-    const body=m.pending?'<div class="msg ai thinking" role="status"><span></span><span></span><span></span><em>Pensando</em></div>':m.role==='note'?`<div class="msg note">${icon('triangle-alert')}<p>${chatText(m.text)}</p>${m.retry?`<button type="button" class="text-button" data-chat-retry>Tentar de novo</button>`:''}</div>`:`<div class="msg ${m.role==='user'?'me':'ai'} ${m.fresh?'fresh':''}"><p>${chatText(m.text)}</p>${m.changed?.length?`<p class="saved">${m.changed.map(c=>`<span>${icon('check')}${esc(savedLabels[c]||'Salvo')}</span>`).join('')}</p>`:''}</div>`;
+    const body=m.pending?'<div class="msg ai thinking" role="status"><span></span><span></span><span></span><em>Pensando</em></div>':m.role==='note'?`<div class="msg note">${icon('triangle-alert')}<p>${chatText(m.text)}</p>${m.retry?`<button type="button" class="text-button" data-chat-retry>Tentar de novo</button>`:''}</div>`:`<div class="msg ${m.role==='user'?'me':'ai'} ${m.fresh?'fresh':''}">${m.photos?.length?`<div class="msg-photos">${m.photos.map((p,i)=>`<img src="${esc(chatSrc(p))}" alt="Foto ${i+1} enviada" width="96" height="96" loading="lazy">`).join('')}</div>`:''}${m.text?`<p>${chatText(m.text)}</p>`:''}${m.changed?.length?`<p class="saved">${m.changed.map(c=>`<span>${icon('check')}${esc(savedLabels[c]||'Salvo')}</span>`).join('')}</p>`:''}</div>`;
     return line+body;}).join('');
-  const hello=`<div class="chat-hello">${icon('sparkles')}<h2>Fale, eu registro.</h2><p>Conte o que fez, peça para mudar algo ou pergunte qualquer coisa da sua vida aqui dentro.</p></div>`;
+  const hello=`<div class="chat-hello">${icon('sparkles')}<h2>Fale, eu registro.</h2><p>Conte o que fez, mande foto de roupa, de prato ou sua, peça para mudar algo ou pergunte qualquer coisa da sua vida aqui dentro.</p></div>`;
+  const pending=(S.chatFiles||[]).length?`<div class="chat-pending">${S.chatFiles.map((f,i)=>`<span class="chat-thumb"><img src="${f.thumb}" alt="Foto ${i+1} para enviar" width="64" height="64"><button type="button" data-chat-unphoto="${i}" aria-label="Tirar a foto ${i+1}" title="Tirar">${icon('x')}</button></span>`).join('')}</div>`:'';
   const locked=`<div class="chat-hello">${icon('lock')}<h2>Falta a chave da API</h2><p>Cadastre a chave do Claude em Ajustes e a conversa abre aqui. Enquanto isso, o conector no app do Claude continua funcionando.</p><button type="button" class="primary" data-view="settings">Abrir Ajustes</button></div>`;
-  return `<div class="chat-log" id="chat-log" aria-live="polite">${!ready&&!list.length?locked:S.chat?(talkLines||hello):'<p class="loading">Abrindo a conversa...</p>'}</div>${ready?`${!list.length&&S.chat?`<div class="chips">${starters.map(t=>`<button type="button" class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}<form id="chat-form" class="chat-form"><textarea id="chat-input" name="text" rows="1" maxlength="8000" placeholder="Conte ou pergunte" aria-label="Mensagem para o assistente" enterkeyhint="send">${esc(S.draft)}</textarea><button type="submit" class="send" ${S.chatBusy?'disabled':''} aria-label="Enviar">${icon('arrow-up')}</button></form>`:list.length?`<p class="chat-off">Sem chave da API. <button type="button" class="text-button" data-view="settings">Abrir Ajustes</button></p>`:''}`;
+  return `<div class="chat-log" id="chat-log" aria-live="polite">${!ready&&!list.length?locked:S.chat?(talkLines||hello):'<p class="loading">Abrindo a conversa...</p>'}</div>${ready?`${!list.length&&S.chat?`<div class="chips">${starters.map(t=>`<button type="button" class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}${pending}<form id="chat-form" class="chat-form"><label class="attach" title="Mandar foto"><input type="file" id="chat-file" accept="image/*" multiple aria-label="Mandar foto">${icon('paperclip')}</label><textarea id="chat-input" name="text" rows="1" maxlength="8000" placeholder="Conte ou pergunte" aria-label="Mensagem para o assistente" enterkeyhint="send">${esc(S.draft)}</textarea><button type="submit" class="send" ${S.chatBusy?'disabled':''} aria-label="Enviar">${icon('arrow-up')}</button></form>`:list.length?`<p class="chat-off">Sem chave da API. <button type="button" class="text-button" data-view="settings">Abrir Ajustes</button></p>`:''}`;
 }
 const chatView = () => `${head('Assistente','',S.settings.assistant?.chat_only?iconButton('layout-grid','Ver as telas','data-view="today"'):'')}<section class="chat-screen" id="chat-main"></section>`;
 function paintChat(focus) {
@@ -843,16 +865,20 @@ function paintChat(focus) {
   if(focus||had||S.focusChat){const el=$('#chat-input');if(el){el.focus({preventScroll:true});el.setSelectionRange(el.value.length,el.value.length);}S.focusChat=false;}
 }
 function growInput() { const el=$('#chat-input'); if(!el)return; el.style.height='auto'; el.style.height=`${Math.min(el.scrollHeight,140)}px`; }
-async function loadChat() { S.chatLoading=true; try{S.chat=(await api('chat_history')).map(m=>({day:m.day,role:m.role,text:m.text}));}catch(e){S.chat=[];toast(e.message);}finally{S.chatLoading=false;} paintChat(); }
+async function loadChat() { S.chatLoading=true; try{S.chat=(await api('chat_history')).map(m=>({day:m.day,role:m.role,text:m.text,photos:m.photos}));}catch(e){S.chat=[];toast(e.message);}finally{S.chatLoading=false;} paintChat(); }
 async function sendChat(text) {
-  text=text.trim(); if(S.chatBusy||!text)return;
-  S.chatBusy=true; S.draft=''; S.chat=(S.chat||[]).filter(m=>!m.retry); S.lastSaid=text;
-  S.chat.push({role:'user',text,day:S.today,fresh:true},{role:'assistant',pending:true,day:S.today}); paintChat(true);
+  text=text.trim(); const files=S.chatFiles||[]; if(S.chatBusy||(!text&&!files.length))return;
+  S.chatBusy=true; S.draft=''; S.chatFiles=[]; S.chat=(S.chat||[]).filter(m=>!m.retry); S.lastSaid=text;
+  S.chat.push({role:'user',text,day:S.today,fresh:true,photos:files.map(f=>f.thumb)},{role:'assistant',pending:true,day:S.today}); paintChat(true);
   try {
-    const before=weekTotals(S.today), out=await api('chat_send',{text});
+    let body={text};
+    if(files.length){body=new FormData();body.append('text',text);files.forEach((f,i)=>body.append('fotos[]',f.blob,`foto-${i+1}`));}
+    const before=weekTotals(S.today), out=await api('chat_send',body);
+    if(out.changed.some(c=>['salvar_peca','salvar_look','usar_roupa','apagar_roupa'].includes(c)))S.closet=null;
+    if(out.changed.includes('fotos_de_evolucao'))S.photos=null;
     S.chat.pop(); S.chat.forEach(m=>delete m.fresh); S.chat.push({role:'assistant',text:out.reply,day:S.today,changed:out.changed,fresh:true}); S.chatBusy=false; paintChat();
     if(out.changed.length){await refresh(true);afterPoints(before);}
-  } catch(e) { S.chat.pop(); S.chat.push({role:'note',text:e.message,day:S.today,retry:true}); }
+  } catch(e) { S.chat.pop(); if(files.length){S.chat.pop();S.chatFiles=files;S.draft=text;} S.chat.push({role:'note',text:e.message,day:S.today,retry:!files.length}); }
   finally { S.chatBusy=false; paintChat(); }
 }
 
@@ -1280,7 +1306,7 @@ const actions = {
   redeem:b=>redeemSheet(b.dataset.redeem), redeemYes:redeem,
   suggest:async b=>{S.side.push(await api('save',{kind:'reward',title:b.dataset.suggest,day:'',details:{price:Number(b.dataset.price)}}));render();},
   archive:b=>{if($('#note-sheet').open){S.paper=null;$('#note-sheet').close();}return b.dataset.on?deleteSheet(b.dataset.archive,b.dataset.on):archive(b.dataset.archive);},
-  say:b=>sendChat(b.dataset.say), chatRetry:()=>sendChat(S.lastSaid||''),
+  say:b=>sendChat(b.dataset.say), chatRetry:()=>sendChat(S.lastSaid||''), chatUnphoto:b=>{S.chatFiles.splice(+b.dataset.chatUnphoto,1);paintChat(true);},
   copyText:async b=>{await navigator.clipboard.writeText(b.dataset.copyText);toast('Copiado.');},
   copyScript:async()=>{const r=await fetch(linkUrl('widget','&script=1'));if(!r.ok)throw new Error('Não foi possível buscar o script.');await navigator.clipboard.writeText(await r.text());toast('Script copiado. Cole no Scriptable.');},
   link:async b=>{const on=b.dataset.enable==='on';await api('link',{name:b.dataset.link,enable:on});await refresh();toast(on?'Endereço criado.':'Endereço desligado.');},
@@ -1349,6 +1375,8 @@ document.addEventListener('click',async event=>{
   if(b.matches('a'))event.preventDefault();
   try { await actions[key](b); } catch(e) { toast(e.message); }
 });
+// Foto da conversa que j� saiu do servidor: some em vez de ficar quebrada.
+document.addEventListener('error',event=>{if(event.target.matches?.('.msg-photos img'))event.target.remove();},true);
 document.addEventListener('change',async event=>{
   const el=event.target, file=el.files?.[0];
   try {
@@ -1356,6 +1384,7 @@ document.addEventListener('change',async event=>{
     if(el.dataset.moveDate&&el.value)await moveDay(el.dataset.moveDate,el.dataset.from,el.value);
     if(el.name==='pick')countStatement();
     if(!file)return;
+    if(el.id==='chat-file'){await addChatFiles([...el.files]);return;}
     if(el.id==='closet-file')await addPieces([...el.files]);
     if(el.id==='meal-photo')await mealPhoto(file);
     if(el.id==='look-photo'){if(file.size>12582912)throw new Error('Imagem muito grande. O limite é 12 MB.');const id=el.dataset.for,body=new FormData();body.append('id',id);body.append('foto',file);status('saving');S.closet=await closetApi('look_photo',body);status('');render();lookSheet(id);toast('Foto guardada no look.');}

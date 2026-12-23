@@ -12,7 +12,10 @@ try {
     $action = $_GET['action'] ?? 'bootstrap';
     $post = $_SERVER['REQUEST_METHOD'] === 'POST';
     if (!in_array($_SERVER['REQUEST_METHOD'],['GET','POST'],true)) cv_fail('Método não permitido.',405);
-    $input = $post ? cv_input() : $_GET;
+    // O chat manda fotos junto da mensagem; aí o corpo é um formulário, não JSON.
+    $form = $post && str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data');
+    if ($form && !$_POST && !$_FILES) cv_fail('As fotos passaram do limite de envio do servidor. Mande menos de cada vez.', 413);
+    $input = $form ? $_POST : ($post ? cv_input() : $_GET);
     if ($post) cv_csrf();
     if ($action === 'session') cv_json(['ok'=>true,'data'=>['user'=>cv_user(),'csrf'=>$_SESSION['csrf']]]);
     if ($action === 'login' && $post) cv_json(['ok'=>true,'data'=>['user'=>cv_login(cv_text($input['email'] ?? '',190),cv_text($input['password'] ?? '',200),!empty($input['remember'])),'csrf'=>$_SESSION['csrf']]]);
@@ -37,7 +40,17 @@ try {
     elseif ($action === 'reschedule' && $post) $data = cv_reschedule($uid,$input);
     elseif ($action === 'redeem' && $post) $data = cv_redeem($uid,$input);
     elseif ($action === 'season' && $post) { $data = cv_settings($uid); $data['season_start'] = cv_day($input['season_start'] ?? ''); cv_save_settings($uid,$data); $data = ['season_start'=>$data['season_start']]; }
-    elseif ($action === 'chat_send' && $post) { cv_limit('chat:' . $uid, 40, 600); $data = cv_chat_send($uid, $input['text'] ?? ''); }
+    elseif ($action === 'chat_send' && $post) { cv_limit('chat:' . $uid, 40, 600); $data = cv_chat_send($uid, (string)($input['text'] ?? ''), fn() => cv_attach_incoming($uid)); }
+    elseif ($action === 'chat_file') {
+        $row = cv_attach_row($uid, $_GET['id'] ?? '');
+        $file = $row ? cv_attach_file($row, true) : '';
+        if (!$row || !is_file($file)) cv_fail('Foto não encontrada.', 404);
+        header('Content-Type: ' . (str_ends_with($file, '.v.jpg') ? 'image/jpeg' : $row['mime']));
+        header('Content-Length: ' . filesize($file));
+        header('Cache-Control: private, max-age=86400, immutable');
+        readfile($file);
+        exit;
+    }
     elseif ($action === 'chat_history') $data = cv_chat_history($uid);
     elseif ($action === 'chat_usage') $data = cv_chat_usage($uid);
     elseif ($action === 'assistant' && $post) {
@@ -73,14 +86,7 @@ try {
     }
     // Aparência e módulos: só o que a tela mostra. Nenhum dado é apagado ao desligar um módulo.
     elseif ($action === 'prefs' && $post) {
-        $data = cv_settings($uid);
-        if (array_key_exists('theme',$input)) $data['theme'] = cv_enum($input['theme'] ?? '',CV_THEMES);
-        if (array_key_exists('modules_off',$input)) {
-            if (!is_array($input['modules_off']) || count($input['modules_off']) > count(CV_MODULES)) cv_fail('Módulos inválidos.');
-            $data['modules_off'] = array_values(array_unique(array_map(fn($m)=>cv_enum($m,CV_MODULES),$input['modules_off'])));
-        }
-        cv_save_settings($uid,$data);
-        $data = ['theme'=>$data['theme'] ?? 'padrao','modules_off'=>$data['modules_off'] ?? []];
+        $data = cv_prefs($uid, $input);
     }
     elseif ($action === 'link' && $post) {
         $name = cv_enum($input['name'] ?? '',['calendar','widget','atalhos']);

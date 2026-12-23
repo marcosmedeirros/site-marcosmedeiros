@@ -1078,3 +1078,26 @@ dialog[open]::backdrop{animation:fade var(--mid)}
 .swatch.padrao{--sw-bg:#000;--sw-a:#36b6ff;--sw-b:#3df08c;--sw-c:#ff9d42}
 .swatch.creme{--sw-bg:#0b0a09;--sw-a:#f1e9d8;--sw-b:#aea697;--sw-c:#3b372f;box-shadow:inset 0 0 0 1px #3b372f}
 
+
+/* ---- Fotos na conversa ---- */
+.chat-form .attach{position:relative;display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:50%;color:var(--muted);cursor:pointer;transition:color var(--fast)}
+.chat-form .attach:hover{color:var(--ink)}
+.chat-form .attach input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.chat-form .attach:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.chat-pending{display:flex;flex-wrap:wrap;gap:14px;padding:8px 6px 10px}
+.chat-thumb{position:relative;width:64px;height:64px}
+.chat-thumb img{display:block;width:100%;height:100%;object-fit:cover;border-radius:var(--r-xs);background:var(--surface-2)}
+.chat-thumb button{position:absolute;top:-18px;right:-18px;width:44px;height:44px;display:grid;place-items:center}
+.chat-thumb button svg{width:22px;height:22px;padding:4px;border-radius:50%;background:var(--ink);color:var(--bg)}
+.msg-photos{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.msg-photos+p{margin-top:8px}
+.msg-photos img{width:96px;height:96px;object-fit:cover;border-radius:12px;background:var(--surface-2)}
+.msg.me:has(.msg-photos){padding:8px}
+.msg.me:has(.msg-photos) p{padding:0 8px 2px}
+
+/* ---- Alvo de toque de 44px sem mudar o desenho (as abas, como os atalhos, ganham área invisível) ---- */
+.tabs button{position:relative}
+.tabs button::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+.text-button,.pager-label{min-width:44px}
+.areas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.area{min-width:0}
