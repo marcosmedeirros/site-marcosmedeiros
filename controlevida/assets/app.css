@@ -885,3 +885,69 @@ dialog[open]::backdrop{animation:fade var(--mid)}
 .card-form{display:flex;flex-direction:column;gap:8px;flex:1}
 .card-form textarea{flex:1;min-height:60px;font-size:14px;padding:9px 10px;background:var(--surface-2)}
 .card-form .text-button{align-self:flex-start}
+
+
+/* ---------- Tema Creme: preto, branco e creme. Sem brilho, linha fina, título em serifa. ---------- */
+:root[data-theme="creme"]{
+  --bg:#0b0a09; --surface:#11100e; --surface-2:#1b1916; --surface-3:#28251f;
+  --line:#24211c; --line-strong:#3b372f;
+  --ink:#f1e9d8; --muted:#aea697; --faint:#857e71;
+  --area-corpo:#6f695e; --area-mente:#6f695e; --area-pessoal:#6f695e; --area-casa:#6f695e; --area-dinheiro:#6f695e; --area-trabalho:#6f695e;
+  --accent:#eadfc6; --accent-text:#eadfc6; --accent-ink:#14120e; --accent-soft:rgba(234,223,198,.10);
+  --green:#eadfc6; --green-ink:#14120e; --green-soft:rgba(234,223,198,.10);
+  --orange:#cbbf9f; --gold:#eadfc6; --red:#c39a88;
+  --glow:none; --glow-green:none;
+  --r:14px; --r-sm:10px; --r-xs:6px;
+  --serif:ui-serif,"New York","Iowan Old Style","Cambria",Georgia,serif;
+  --num:var(--text);
+}
+:root[data-theme="creme"] h1,:root[data-theme="creme"] h2,:root[data-theme="creme"] .core-mid strong,:root[data-theme="creme"] .money-hero,:root[data-theme="creme"] .wallet-num,:root[data-theme="creme"] .figure strong,:root[data-theme="creme"] .half strong,:root[data-theme="creme"] .moment-ring strong,:root[data-theme="creme"] .goal header .row-main strong,:root[data-theme="creme"] .reward strong,:root[data-theme="creme"] .chat-hello h2{font-family:var(--serif);font-weight:500;letter-spacing:-.015em;font-variant-numeric:lining-nums tabular-nums}
+:root[data-theme="creme"] h1{font-size:34px}
+:root[data-theme="creme"] .you-top h1{font-size:22px}
+:root[data-theme="creme"] h2{font-size:20px}
+:root[data-theme="creme"] .core-mid strong{letter-spacing:-.03em}
+/* Linha fina no lugar de bloco */
+:root[data-theme="creme"] .card,:root[data-theme="creme"] .goal,:root[data-theme="creme"] .area,:root[data-theme="creme"] .reward{box-shadow:inset 0 0 0 1px var(--line)}
+:root[data-theme="creme"] .row-in{box-shadow:inset 0 0 0 1px var(--line)}
+:root[data-theme="creme"] .row[data-area] .row-in::before{display:none}
+:root[data-theme="creme"] .block[data-area]{box-shadow:inset 0 0 0 1px var(--line)}
+:root[data-theme="creme"] .area[data-area] svg{color:var(--muted)}
+/* Sem brilho nem degradê */
+:root[data-theme="creme"] .flame svg,:root[data-theme="creme"] .chart-line,:root[data-theme="creme"] .half .fill,:root[data-theme="creme"] .trophy>svg,:root[data-theme="creme"] .chat-hello>svg,:root[data-theme="creme"] .side-item.on svg,:root[data-theme="creme"] .chat-head svg,:root[data-theme="creme"] .core .week,:root[data-theme="creme"] .core.hit .week,:root[data-theme="creme"] .core .seg.lit{filter:none}
+:root[data-theme="creme"] .tab-item.on svg,:root[data-theme="creme"] .talk svg,:root[data-theme="creme"] .moment-ring .run{filter:none}
+:root[data-theme="creme"] .core::before{display:none}
+:root[data-theme="creme"] .fly{text-shadow:none}
+:root[data-theme="creme"] .comeback,:root[data-theme="creme"] .wallet{background:var(--surface)}
+:root[data-theme="creme"] .login-page{background:var(--bg)}
+:root[data-theme="creme"] .reward.ready{box-shadow:inset 0 0 0 1.5px var(--accent)}
+:root[data-theme="creme"] .budget-alert{background:var(--accent-soft)}
+:root[data-theme="creme"] .toast .text-button{color:inherit;text-decoration:underline}
+:root[data-theme="creme"] .month-day.out,:root[data-theme="creme"] .fit-day.rest,:root[data-theme="creme"] .junk{color:var(--faint)}
+/* Anel mais fino */
+:root[data-theme="creme"] .core .seg{stroke-width:11}
+:root[data-theme="creme"] .core .track.thin{stroke-width:10}
+:root[data-theme="creme"] .core .week,:root[data-theme="creme"] .core .track{stroke-width:3}
+:root[data-theme="creme"] .core .notch{stroke-width:2}
+:root[data-theme="creme"] .core .seg.pop{animation-name:ignite-creme}
+:root[data-theme="creme"] .core.full .seg{animation-name:wave-creme}
+:root[data-theme="creme"] .just .row-in{animation-name:flash-creme}
+@keyframes ignite-creme{0%{stroke:var(--surface-3)}35%{stroke:#fff;stroke-width:15}}
+@keyframes wave-creme{30%{stroke-width:15}}
+@keyframes flash-creme{0%{background:rgba(234,223,198,.16)}}
+/* Superfícies que tinham cor fixa */
+:root[data-theme="creme"] dialog:not(.moment),:root[data-theme="creme"] .dialog-footer,:root[data-theme="creme"] .sheet-foot{background:#141311}
+:root[data-theme="creme"] .bottom-nav{background:rgba(17,16,14,.9)}
+:root[data-theme="creme"] .with-chat .chat-side{background:var(--bg);box-shadow:inset 1px 0 0 var(--line)}
+/* Logo sem o azul */
+:root[data-theme="creme"] .avatar img,:root[data-theme="creme"] .you-top>img,:root[data-theme="creme"] .profile-logo{filter:grayscale(1) sepia(.45) brightness(1.25)}
+/* Escolha de tema, em Ajustes */
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.theme{display:grid;gap:10px;padding:12px;border-radius:var(--r-sm);background:var(--surface-2);font-size:14.5px;font-weight:600;box-shadow:inset 0 0 0 1px var(--line)}
+.theme.on{box-shadow:inset 0 0 0 2px var(--accent)}
+.theme small{display:block;font-weight:400;color:var(--muted)}
+.swatch{display:flex;gap:6px;align-items:center;height:44px;padding:0 12px;border-radius:var(--r-xs);background:var(--sw-bg)}
+.swatch i{width:14px;height:14px;border-radius:50%;background:var(--sw-a)}
+.swatch i+i{background:var(--sw-b)}
+.swatch i+i+i{background:var(--sw-c)}
+.swatch.padrao{--sw-bg:#000;--sw-a:#36b6ff;--sw-b:#3df08c;--sw-c:#ff9d42}
+.swatch.creme{--sw-bg:#0b0a09;--sw-a:#f1e9d8;--sw-b:#aea697;--sw-c:#3b372f;box-shadow:inset 0 0 0 1px #3b372f}

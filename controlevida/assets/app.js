@@ -4,6 +4,16 @@ const $$ = (q, root = document) => [...root.querySelectorAll(q)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
 const icons = () => window.lucide?.createIcons();
+// Tema: fica guardado neste aparelho.
+const themes = {padrao:['Padrão','Colorido, com brilho','#000000'],creme:['Creme','Preto e creme, minimalista','#0b0a09']};
+const themeNow = () => { try { const t=localStorage.getItem('cv-theme'); return themes[t]?t:'padrao'; } catch { return 'padrao'; } };
+function applyTheme(t) {
+  if(!themes[t])t='padrao';
+  try { localStorage.setItem('cv-theme',t); } catch {}
+  if(t==='padrao')delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=t;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',themes[t][2]);
+}
+applyTheme(themeNow());
 const currency = cents => new Intl.NumberFormat('pt-BR', {style:'currency',currency:'BRL'}).format(cents / 100);
 const num = n => new Intl.NumberFormat('pt-BR').format(n);
 const plural = (n,one,many) => `${num(n)} ${n === 1 ? one : many}`;
@@ -579,6 +589,10 @@ async function sendChat(text) {
 const integration = (name,title,sub,action) => `<div class="setting">${icon(name)}<span>${title}<small>${sub}</small></span>${action}</div>`;
 const linkButton = key => { const on=!!S.settings[`${key}_token`]; return `<button type="button" class="text-button ${on?'danger':''}" data-link="${key}" data-enable="${on?'off':'on'}">${on?'Desligar':'Ativar'}</button>`; };
 const copyField = (label,value,secret) => `<label>${label}<span class="copy-field"><input readonly type="${secret?'password':'text'}" value="${esc(value)}" aria-label="${label}">${iconButton('copy',`Copiar ${label.toLowerCase()}`,`data-copy-text="${esc(value)}"`)}</span></label>`;
+function themeCard() {
+  const now=themeNow();
+  return card('Aparência',`<div class="themes">${Object.entries(themes).map(([k,[name,sub]])=>`<button type="button" class="theme ${k===now?'on':''}" data-theme-pick="${k}" aria-pressed="${k===now}"><span class="swatch ${k}"><i></i><i></i><i></i></span><span>${name}<small>${sub}</small></span></button>`).join('')}</div><p class="muted small">Vale só para este aparelho.</p>`);
+}
 function settingsView() {
   const a=S.settings.assistant||{}, m=S.settings.migration, st=S.settings.strava||{}, web=name=>new URL(name,location.href).href;
   const synced=st.last_sync?`, última sincronia em ${new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(st.last_sync*1000))}`:'';
@@ -587,7 +601,7 @@ function settingsView() {
   const data=card('Seus dados',`${m?`<p class="muted small">Importação do app anterior feita em ${dayLabel(m.imported_at.slice(0,10))}, de ${dayLabel(m.from)} a ${dayLabel(m.to)}.</p>`:''}<div class="actions"><button type="button" class="secondary compact" data-backup>${icon('download')}Exportar tudo</button><label class="secondary compact file-label">${icon('upload')}Importar arquivo<input type="file" id="import-file" accept="application/json,.json"></label><button type="button" class="secondary compact" data-migrate>${icon('database')}Importar do app anterior</button><button type="button" class="text-button" data-archives>${icon('archive')}Arquivados</button></div><div id="archives"></div>`);
   const links=card('Conexões',`${integration('calendar-days','Calendário do celular',S.settings.calendar_token?'Assinatura ativa. Trate o endereço como senha':'Assine sua agenda no iPhone ou no Google',linkButton('calendar'))}${S.settings.calendar_token?copyField('Endereço da assinatura',linkUrl('calendar'),true):''}${integration('smartphone','Widget na tela de início',S.settings.widget_token?'Ativo. Cole o script no Scriptable':'Dia, tarefas, hábitos, semana e metas, pelo app Scriptable',linkButton('widget'))}${S.settings.widget_token?`<button type="button" class="secondary compact" data-copy-script>${icon('copy')}Copiar script dos widgets</button><p class="muted small widget-help">Um script faz todos. Ao pôr o widget na tela, segure nele, toque em Editar Widget e escreva em Parameter: <b>dia</b>, <b>tarefas</b>, <b>habitos</b>, <b>semana</b> ou <b>metas</b>. Funciona nos tamanhos pequeno, médio, grande e na tela de bloqueio.</p>`:''}${integration('zap','Atalhos e Siri',S.settings.atalhos_token?'Ativo. Use o endereço e a chave nos seus atalhos':'Marcar hábito por voz',linkButton('atalhos'))}${S.settings.atalhos_token?`${copyField('Endereço dos atalhos',web('atalhos.php'))}${copyField('Chave dos atalhos',S.settings.atalhos_token,true)}<p class="muted small">Em “Obter conteúdo da URL”: método POST, corpo JSON, com os campos t, acao e o resto conforme a ação.</p>`:''}${integration('activity','Strava',st.conectado?`Conectado${st.atleta?` como ${esc(st.atleta)}`:''}${synced}`:'Traz corridas e treinos sozinho',st.conectado?'<button type="button" class="text-button" data-strava="sync">Sincronizar</button><button type="button" class="text-button danger" data-strava="disconnect">Desligar</button>':st.configurado?'<button type="button" class="text-button" data-strava="connect">Conectar</button>':'')}${st.conectado?'':`<details class="more"><summary>Credenciais do Strava</summary><form id="strava-form"><label>Client ID<input name="client_id" inputmode="numeric" value="${esc(st.client_id||'')}" required></label><label>Client Secret<input name="client_secret" type="password" placeholder="${st.configurado?'Já guardado. Preencha para trocar':''}" ${st.configurado?'':'required'}></label><button class="secondary compact" type="submit">Salvar credenciais</button></form><p class="muted small">Pegue os dois em strava.com/settings/api e use marcosmedeiros.site em “Authorization Callback Domain”.</p></details>`}`);
   const account=card('Conta',`<div class="setting">${icon('user-round')}<span>${esc(S.user.name)}<small>${esc(S.user.email)}</small></span><button type="button" class="text-button danger" data-logout>Sair</button></div>`);
-  return `${backHead('Ajustes','','you')}<div class="two settings"><div>${remindersCard()}${vacationCard()}${assistant}${money}</div><div>${links}${data}${account}</div></div>`;
+  return `${backHead('Ajustes','','you')}<div class="two settings"><div>${themeCard()}${remindersCard()}${vacationCard()}${assistant}${money}</div><div>${links}${data}${account}</div></div>`;
 }
 async function loadConnections() {
   try { const list=await api('connections'), el=$('#connections'); if(!el)return; el.innerHTML=list.length?list.map(c=>integration('plug',esc(c.name),c.scope.includes('write')?'Leitura e escrita':'Somente leitura',`<button type="button" class="text-button danger" data-revoke="${c.id}">Revogar</button>`)).join(''):'<p class="muted small">Nenhum assistente conectado.</p>'; icons(); } catch(e) { if($('#connections'))$('#connections').textContent=e.message; }
@@ -929,6 +943,7 @@ async function showArchives() {
 }
 // Cada atributo data- tem uma ação. O botão dispara a primeira que reconhecer.
 const actions = {
+  themePick:b=>{applyTheme(b.dataset.themePick);render();},
   view:b=>{closeSheet();navigate(b.dataset.view);},
   go:b=>{const [view,tab]=b.dataset.go.split(':');if(tab)S.youTab=tab;navigate(view);},
   talk:goTalk,
