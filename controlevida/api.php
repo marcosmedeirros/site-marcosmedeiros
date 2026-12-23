@@ -5,6 +5,7 @@ require_once __DIR__ . '/server/statement.php';
 require_once __DIR__ . '/server/chat.php';
 require_once __DIR__ . '/server/push.php';
 require_once __DIR__ . '/server/extras.php';
+require_once __DIR__ . '/server/fit.php';
 cv_headers();
 try {
     cv_session();
@@ -53,6 +54,10 @@ try {
     elseif ($action === 'junk') $data = cv_junk_days($uid,cv_day($_GET['from'] ?? ''),cv_day($_GET['to'] ?? ''));
     elseif ($action === 'migrate' && $post) $data = cv_migrate_legacy($uid);
     elseif ($action === 'vacation' && $post) $data = cv_vacation($uid, $input);
+    elseif ($action === 'fit') $data = cv_fit($uid);
+    elseif ($action === 'fit_save' && $post) $data = cv_fit_save($uid, $input);
+    elseif ($action === 'water' && $post) $data = cv_fit_water($uid, $input);
+    elseif ($action === 'meal_photo' && $post) { cv_limit('photo:' . $uid, 30, 3600); $data = cv_meal_photo($uid, $input); }
     elseif ($action === 'budgets' && $post) $data = cv_budgets($uid, $input);
     elseif ($action === 'push_key') $data = ['key' => cv_push_keys($uid)['public']];
     elseif ($action === 'push_subscribe' && $post) $data = cv_push_subscribe($uid, $input);

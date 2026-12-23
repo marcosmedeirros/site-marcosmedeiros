@@ -112,7 +112,7 @@ function cv_import_sessions(string $user, array $activities, string $source = 's
 
             $km = round(((float)($activity['distance'] ?? 0)) / 1000, 2);
             $minutes = min(1440, (int)round(((int)($activity['moving_time'] ?? 0)) / 60));
-            $details = cv_details('workout', ['activity' => $sport, 'duration_min' => $minutes, 'notes' => cv_strava_note($activity, $km, $minutes, $source)], []);
+            $details = cv_details('workout', ['activity' => $sport, 'duration_min' => $minutes, 'distance_m' => min(1000000, (int)round($km * 1000)), 'notes' => cv_strava_note($activity, $km, $minutes, $source)], []);
             $title = mb_substr(trim((string)($activity['name'] ?? '')) ?: 'Atividade', 0, 200);
             cv_query('INSERT INTO cv_records (id,user_id,kind,title,day,status,details,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,1,?,?)',
                 [$id, $user, 'workout', $title, $day, 'done', json_encode($details, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), cv_now(), cv_now()]);

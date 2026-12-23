@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/core.php';
 
-const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot'];
+const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot','session','measure'];
 // The board's post-its are records like any other; the assistant keeps to the diary kinds.
 const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','memory','reward','snapshot'];
 // Pontos por item cumprido. Tudo nasce normal.
@@ -30,6 +30,26 @@ function cv_enum($value, array $allowed): string {
     if (!is_string($value) || !in_array($value, $allowed, true)) cv_fail('Opção inválida.');
     return $value;
 }
+function cv_num($value, float $min, float $max): float {
+    if (!is_int($value) && !is_float($value) && !(is_string($value) && is_numeric($value))) cv_fail('Número inválido.');
+    $n = round((float)$value, 2);
+    if ($n < $min || $n > $max) cv_fail('Número fora do intervalo permitido.');
+    return $n;
+}
+
+// Exercícios de uma ficha (planejado) ou de uma sessão (feito, série por série).
+function cv_fit_exercises($list, bool $logged): array {
+    if (!is_array($list) || count($list) > 30) cv_fail('Informe até 30 exercícios.');
+    return array_map(function ($e) use ($logged) {
+        if (!is_array($e)) cv_fail('Exercício inválido.');
+        $name = cv_text($e['name'] ?? '', 80) ?: cv_fail('Exercício sem nome.');
+        if (!$logged) return ['name' => $name, 'sets' => cv_int($e['sets'] ?? 3, 1, 12), 'reps' => cv_int($e['reps'] ?? 10, 1, 200), 'kg' => cv_num($e['kg'] ?? 0, 0, 999)];
+        $sets = $e['sets'] ?? null;
+        if (!is_array($sets) || count($sets) > 12) cv_fail('Informe até 12 séries por exercício.');
+        return ['name' => $name, 'sets' => array_map(fn($s) => is_array($s) ? ['reps' => cv_int($s['reps'] ?? 0, 1, 200), 'kg' => cv_num($s['kg'] ?? 0, 0, 999)] : cv_fail('Série inválida.'), array_values($sets))];
+    }, array_values($list));
+}
+
 function cv_record(array $row): array {
     $row['details'] = json_decode($row['details'], true, 64, JSON_THROW_ON_ERROR);
     $row['revision'] = (int)$row['revision'];
@@ -113,6 +133,23 @@ function cv_details(string $kind, array $d, array $old = []): array {
         $junk = $d['junk'] ?? ($old['junk'] ?? false);
         if (!is_bool($junk)) cv_fail('Informe junk como verdadeiro ou falso.');
         $out['junk'] = $junk;
+        // Proteína estimada, em gramas; soma na meta do dia.
+        $out['protein_g'] = cv_int($d['protein_g'] ?? ($old['protein_g'] ?? 0), 0, 500);
+    }
+    // Sessão de treino: o que foi feito de verdade, série por série.
+    if ($kind === 'session') {
+        $out['routine'] = cv_text($d['routine'] ?? '', 40);
+        $out['duration_min'] = cv_int($d['duration_min'] ?? 0, 0, 1440);
+        $out['exercises'] = cv_fit_exercises($d['exercises'] ?? [], true);
+        if (!$out['exercises']) cv_fail('Uma sessão precisa de pelo menos um exercício.');
+    }
+    // Medidas do corpo: peso e cintura, cada uma opcional.
+    if ($kind === 'measure') {
+        foreach (['weight_kg' => [20, 400], 'waist_cm' => [30, 250]] as $key => [$min, $max]) {
+            $v = $d[$key] ?? null;
+            if ($v !== null && $v !== '') $out[$key] = cv_num($v, $min, $max);
+        }
+        if (!isset($out['weight_kg']) && !isset($out['waist_cm'])) cv_fail('Informe o peso ou a cintura.');
     }
     // Uma recompensa tem preço em pontos; cada troca fica registrada com a data.
     if ($kind === 'reward') {
@@ -134,6 +171,9 @@ function cv_details(string $kind, array $d, array $old = []): array {
     if ($kind === 'workout') {
         $out['activity'] = cv_enum($d['activity'] ?? 'caminhada',['caminhada','corrida','forca','futebol','mobilidade','descanso','outro']);
         $out['duration_min'] = cv_int($d['duration_min'] ?? 0,0,1440);
+        // Distância em metros (corrida, caminhada) e a ficha de força que este treino abre.
+        $out['distance_m'] = cv_int($d['distance_m'] ?? ($old['distance_m'] ?? 0), 0, 1000000);
+        $out['routine'] = cv_text($d['routine'] ?? ($old['routine'] ?? ''), 40);
     }
     return $out;
 }

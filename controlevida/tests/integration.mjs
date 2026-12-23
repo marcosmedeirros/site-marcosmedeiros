@@ -17,10 +17,13 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
   const origin=`http://127.0.0.1:${port}`,base=origin+'/controlevida';
   const password=randomBytes(20).toString('hex');
   // A stand-in for the Claude API: first it asks to save a memory, then it answers.
-  const fakeCalls=[];
+  const fakeCalls=[], photoCalls=[];
   const fake=createHttpServer((req,res)=>{let body='';req.on('data',d=>body+=d);req.on('end',()=>{
     // Conferência da chave ao salvar: GET /v1/models. Chave com "bad" é recusada.
     if(req.url.startsWith('/v1/models')){const bad=String(req.headers.authorization||'').includes('bad');res.writeHead(bad?401:200,{'Content-Type':'application/json'});res.end(JSON.stringify(bad?{type:'error',error:{type:'authentication_error',message:'invalid x-api-key'}}:{data:[],has_more:false,first_id:null,last_id:null}));return;}
+    // Foto do prato: uma pergunta com imagem, respondida em JSON. Fica fora da conta das chamadas do chat.
+    const asked=JSON.parse(body||'{}');
+    if(asked.messages?.[0]?.content?.[0]?.type==='image'){photoCalls.push(asked);res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id:'msg_foto',type:'message',role:'assistant',model:'claude-opus-5-5',content:[{type:'text',text:photoCalls.length===1?'{"title": "Frango grelhado com arroz", "protein_g": 42, "junk": false}':'{"title": ""}'}],stop_reason:'end_turn',stop_sequence:null,usage:{input_tokens:900,output_tokens:30}}));return;}
     fakeCalls.push({headers:req.headers,body:JSON.parse(body||'{}')});
     const usage={input_tokens:1000,output_tokens:50,cache_read_input_tokens:900,cache_creation_input_tokens:100};
     const first=fakeCalls.length%2===1;
@@ -401,9 +404,14 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     const client=new Client({name:'controlevida-test',version:'1.0.0'});
     const transport=new StreamableHTTPClientTransport(new URL(base+'/mcp.php'),{requestInit:{headers:{Authorization:`Bearer ${access}`}}});
     await client.connect(transport);
-    const tools=await client.listTools();assert.equal(tools.tools.length,14);
+    const tools=await client.listTools();assert.equal(tools.tools.length,15);
     assert.ok(['resumo_do_dia','mudar_dia','consultar_carteira','trocar_recompensa','consultar_patrimonio','buscar_conversas'].every(n=>tools.tools.some(x=>x.name===n)),'the new assistant tools are listed');
     const found=await client.callTool({name:'buscar_conversas',arguments:{q:'salada'}});assert.equal(found.isError,undefined);assert.deepEqual(JSON.parse(found.content[0].text),[],'the chat history starts empty and its table appears on first use');
+    const semana=await client.callTool({name:'cardapio',arguments:{week_of:'2027-01-06',set:[{day:'2027-01-05',meal:'almoco',dish:'Strogonoff',ingredients:'frango, creme de leite, arroz'},{day:'2027-01-05',meal:'jantar',dish:'Sopa'}]}});
+    assert.equal(semana.isError,undefined);
+    const cardapio=JSON.parse(semana.content[0].text).week;
+    assert.deepEqual([cardapio.length,cardapio[0].day,cardapio[1].almoco,cardapio[1].almoco_ingredients,cardapio[1].jantar],[7,'2027-01-04','Strogonoff','frango, creme de leite, arroz','Sopa'],'the assistant can plan the week and its shopping');
+    await client.callTool({name:'cardapio',arguments:{set:[{day:'2027-01-05',meal:'almoco',dish:''},{day:'2027-01-05',meal:'jantar',dish:''}]}});
     const details=tools.tools.find(x=>x.name==='salvar_registro').inputSchema.properties.details.properties;
     assert.deepEqual([details.weight.enum,details.scope.enum],[['leve','normal','pesado'],['ano','objetivo']],'the assistant can set weights and year goals');
     const score=await client.callTool({name:'consultar_pontuacao',arguments:{day:'2026-11-11'}});assert.equal(score.isError,undefined);
@@ -642,6 +650,65 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.deepEqual((await get('bootstrap')).settings.push,{devices:0});
     await archiveAll([work,water,books]);
   });
+  await t.test('fit: routines, sessions, measures, menu, water and the run plan',async()=>{
+    const salva=async body=>{const r=await api('fit_save',body);return {status:r.status,body:await r.json()};};
+    let fit=await get('fit');
+    assert.deepEqual([fit.routines,fit.favorites,fit.targets,fit.run,fit.rest_s],[[],[],{protein_g:0,water_ml:0},null,90],'everything starts empty');
+    // Fichas: cada uma ganha um id e mantém a ordem dos exercícios.
+    assert.equal((await salva({routines:[{name:'',exercises:[]}]})).status,400);
+    assert.equal((await salva({routines:[{name:'A',exercises:[{name:'Supino',sets:99,reps:10,kg:20}]}]})).status,400);
+    fit=(await salva({routines:[{name:'Treino A',exercises:[{name:'Supino',sets:3,reps:10,kg:20},{name:'Tríceps corda',sets:3,reps:12,kg:17.5}]}],rest_s:75})).body.data;
+    const ficha=fit.routines[0];
+    assert.match(ficha.id,/^[a-f0-9]{12}$/);assert.deepEqual([ficha.exercises[1].kg,fit.rest_s],[17.5,75]);
+    fit=(await salva({routines:[{...ficha,name:'Treino A, peito'}]})).body.data;
+    assert.deepEqual([fit.routines[0].id,fit.routines[0].name,fit.rest_s],[ficha.id,'Treino A, peito',75],'an edit keeps the id, and parts not sent stay as they were');
+    // Sessão: o que foi feito, série por série; a ficha serve de atalho, não de trava.
+    assert.equal((await api('save',{kind:'session',title:'Treino A',day:'2026-12-21',details:{exercises:[]}})).status,400);
+    assert.equal((await api('save',{kind:'session',title:'Treino A',day:'2026-12-21',details:{exercises:[{name:'Supino',sets:[{reps:0,kg:20}]}]}})).status,400);
+    const sessao=(await(await api('save',{kind:'session',title:'Treino A',day:'2026-12-21',details:{routine:ficha.id,duration_min:48,exercises:[{name:'Supino',sets:[{reps:10,kg:20},{reps:8,kg:22.5}]}]}})).json()).data;
+    assert.deepEqual([sessao.details.routine,sessao.details.duration_min,sessao.details.exercises[0].sets[1]],[ficha.id,48,{reps:8,kg:22.5}]);
+    assert.ok(!(await get('score',undefined,{day:'2026-12-21'})).days.some(d=>d.items?.some(i=>i.id===sessao.id)),'a session is a log, not a commitment that scores');
+    // Treino com distância e ficha; refeição com proteína.
+    const corrida=(await(await api('save',{kind:'workout',title:'Longão',day:'2026-12-20',details:{activity:'corrida',duration_min:38,distance_m:6200,routine:''}})).json()).data;
+    assert.equal(corrida.details.distance_m,6200);
+    const mantido=(await(await api('save',{id:corrida.id,revision:corrida.revision,kind:'workout',title:'Longão',day:'2026-12-20',details:{activity:'corrida',duration_min:40}})).json()).data;
+    assert.equal(mantido.details.distance_m,6200,'a form that does not show the distance keeps it');
+    const prato=(await(await api('save',{kind:'meal',title:'Frango com arroz',day:'2026-12-21',details:{meal:'almoco',protein_g:40}})).json()).data;
+    assert.equal(prato.details.protein_g,40);
+    assert.equal((await api('save',{kind:'meal',title:'X',day:'2026-12-21',details:{meal:'almoco',protein_g:9000}})).status,400);
+    // Medidas: peso e cintura, cada uma opcional, mas não as duas vazias.
+    assert.equal((await api('save',{kind:'measure',title:'Medidas',day:'2026-12-19',details:{}})).status,400);
+    assert.equal((await api('save',{kind:'measure',title:'Medidas',day:'2026-12-19',details:{weight_kg:5}})).status,400);
+    const medida=(await(await api('save',{kind:'measure',title:'Medidas',day:'2026-12-19',details:{weight_kg:'72.4',waist_cm:84}})).json()).data;
+    assert.deepEqual([medida.details.weight_kg,medida.details.waist_cm],[72.4,84]);
+    const soCintura=(await(await api('save',{kind:'measure',title:'Medidas',day:'2026-12-20',details:{waist_cm:83.5}})).json()).data;
+    assert.ok(!('weight_kg' in soCintura.details));
+    // Favoritas, metas do dia e água.
+    fit=(await salva({favorites:[{title:'Frango com arroz',meal:'almoco',protein_g:40},{title:'Pizza',meal:'jantar',junk:true}],targets:{protein_g:120,water_ml:2500}})).body.data;
+    assert.deepEqual([fit.favorites.length,fit.favorites[1].junk,fit.favorites[1].protein_g,fit.targets.water_ml],[2,true,0,2500]);
+    assert.equal((await salva({favorites:[{title:'X',meal:'ceia'}]})).status,400);
+    fit=(await(await api('water',{day:'2026-12-21',ml:750})).json()).data;
+    assert.equal(fit.water['2026-12-21'],750);
+    fit=(await(await api('water',{day:'2026-12-21',ml:0})).json()).data;
+    assert.ok(!('2026-12-21' in fit.water),'zero takes the day out');
+    // Cardápio: almoço e jantar por dia; ingredientes ficam guardados por prato.
+    const hoje=(await get('bootstrap')).today, amanha=new Date(Date.parse(hoje+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+    fit=(await salva({menu:{[hoje]:{almoco:'Frango com arroz',jantar:'Omelete'},[amanha]:{almoco:'Macarrão',jantar:''}},dishes:{'Frango com arroz':'frango, arroz, alho','Omelete':'ovos, queijo'}})).body.data;
+    assert.deepEqual([fit.menu[hoje].jantar,fit.menu[amanha],fit.dishes['frango com arroz']],['Omelete',{almoco:'Macarrão'},'frango, arroz, alho']);
+    fit=(await salva({menu:{[amanha]:{almoco:'',jantar:''}},dishes:{'Omelete':''}})).body.data;
+    assert.ok(!(amanha in fit.menu)&&!('omelete' in fit.dishes),'an emptied day and an emptied dish go away');
+    assert.equal(fit.menu[hoje].almoco,'Frango com arroz','days not sent are kept');
+    assert.equal((await salva({menu:{'ontem':{almoco:'x'}}})).status,400);
+    // Plano de corrida.
+    assert.equal((await salva({run:{start:'2026-12-28',weeks:8,from_km:10,to_km:5}})).status,400);
+    fit=(await salva({run:{start:'2026-12-28',weeks:8,from_km:3,to_km:10,per_week:3}})).body.data;
+    assert.deepEqual(fit.run,{start:'2026-12-28',weeks:8,from_km:3,to_km:10,per_week:3});
+    fit=(await salva({run:null})).body.data;
+    assert.equal(fit.run,null);
+    assert.equal((await get('bootstrap')).settings.fit.routines[0].name,'Treino A, peito','the screen gets it all with the first load');
+    await archiveAll([sessao,mantido,prato,medida,soCintura]);
+    await salva({routines:[],favorites:[],targets:{protein_g:0,water_ml:0},menu:{[hoje]:{almoco:'',jantar:''}},dishes:{'Frango com arroz':''}});
+  });
   await t.test('wallet, rewards, memory, junk days and net worth',async()=>{
     assert.equal((await get('wallet')).season_start,'2027-01-01','the season starts with 2027');
     assert.equal((await api('season',{season_start:'2026-11-09'})).status,200);
@@ -742,6 +809,16 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     const usage=await get('chat_usage');assert.equal(usage.at(-1).turns,2);
     assert.equal((await api('assistant',{chat_only:true})).status,200);
     assert.equal((await get('bootstrap')).settings.assistant.chat_only,true);
+    // Foto do prato: a imagem vai ao Claude e volta um palpite; nada é salvo sem a pessoa confirmar.
+    const pixel='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    assert.equal((await api('meal_photo',{image:Buffer.from('nao sou imagem').toString('base64')})).status,400,'only real images go out');
+    const antes=(await get('list')).filter(r=>r.kind==='meal').length;
+    assert.deepEqual((await(await api('meal_photo',{image:pixel})).json()).data,{title:'Frango grelhado com arroz',protein_g:42,junk:false});
+    const foto=photoCalls.at(-1);
+    assert.deepEqual([foto.model,foto.fallbacks,foto.output_config.effort,foto.messages[0].content[0].source.media_type],['claude-opus-5-5','default','low','image/png']);
+    assert.equal((await get('list')).filter(r=>r.kind==='meal').length,antes,'the guess is not a record until the person saves it');
+    res=await api('meal_photo',{image:pixel});
+    assert.equal(res.status,422);assert.match((await res.json()).error,/Não reconheci comida/);
     await api('assistant',{api_key:'',chat_only:false});
     await archiveAll((await get('list')).filter(r=>r.kind==='memory'));
   });  await t.test('web installer is key-protected, one-time, and leaves nothing behind on failure',async()=>{
