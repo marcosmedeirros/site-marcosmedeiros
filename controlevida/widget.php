@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/server/records.php';
+require_once __DIR__ . '/server/score.php';
 
 // Feeds the home-screen widget on the phone (Scriptable, on iOS). A widget has no place to sign
 // in either, so the same rule as the calendar applies: long random token in the URL, revocable in
@@ -11,113 +11,9 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store, private');
 
+// O script mora em server/widget-script.js; aqui só entra o endereço pessoal.
 function cv_widget_script(string $url): string {
-    $json = json_encode($url, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    return <<<SCRIPT
-// Controle Vida — widget para o Scriptable.
-// Cole no Scriptable, salve, e adicione na tela de inicio escolhendo este script.
-// O mesmo script serve aos tres tamanhos: pequeno, medio e grande.
-// O endereco abaixo e pessoal: vale como senha, nao compartilhe.
-const ENDERECO = $json;
-
-const FUNDO = new Color("#000000");
-const TINTA = new Color("#f1f1f1");
-const FRACO = new Color("#8e8e8e");
-const AZUL  = new Color("#8ab4ff");
-
-let dados = null;
-try {
-  const pedido = new Request(ENDERECO);
-  pedido.timeoutInterval = 15;
-  dados = await pedido.loadJSON();
-} catch (erro) {
-  dados = null;
-}
-
-const familia = config.runsInWidget ? config.widgetFamily : "medium";
-const pequeno = familia === "small";
-const grande = familia === "large" || familia === "extraLarge";
-const pulseira = String(familia).startsWith("accessory");
-
-const w = new ListWidget();
-w.url = "https://marcosmedeiros.site/controlevida/";
-if (!pulseira) w.backgroundColor = FUNDO;
-
-const texto = (pai, valor, cor, fonte, limite) => {
-  const t = pai.addText(String(valor));
-  if (!pulseira) t.textColor = cor;
-  t.font = fonte;
-  if (limite) t.lineLimit = limite;
-  return t;
-};
-
-if (!dados || !dados.hoje) {
-  w.setPadding(12, 14, 12, 14);
-  texto(w, "Controle Vida", TINTA, Font.semiboldSystemFont(13));
-  w.addSpacer(4);
-  texto(w, "Sem conexao com o site.", FRACO, Font.systemFont(11));
-} else {
-  const faltam = dados.hoje.total - dados.hoje.feitos;
-  const resumo = faltam === 0 ? "dia fechado" : faltam + (faltam === 1 ? " pendente" : " pendentes");
-
-  if (pulseira) {
-    // Tela de bloqueio: duas linhas, sem cor propria.
-    texto(w, dados.hoje.feitos + "/" + dados.hoje.total + "  " + resumo, TINTA, Font.semiboldSystemFont(13), 1);
-    const proximo = dados.hoje.itens.find(i => !i.feito);
-    if (proximo) texto(w, proximo.titulo, FRACO, Font.systemFont(12), 1);
-  } else {
-    w.setPadding(11, 14, 11, 14);
-
-    const topo = w.addStack();
-    topo.centerAlignContent();
-    texto(topo, "HOJE", FRACO, Font.semiboldSystemFont(9.5));
-    topo.addSpacer();
-    if (dados.proximo) texto(topo, dados.proximo.dias + "d", AZUL, Font.semiboldSystemFont(9.5));
-
-    w.addSpacer(pequeno ? 5 : 3);
-
-    const numero = w.addStack();
-    numero.bottomAlignContent();
-    texto(numero, dados.hoje.feitos + "/" + dados.hoje.total, TINTA, Font.boldSystemFont(pequeno ? 30 : 26));
-    if (!pequeno) {
-      numero.addSpacer(9);
-      const s = texto(numero, resumo, FRACO, Font.systemFont(11), 1);
-      s.textOpacity = 1;
-    }
-    if (pequeno) texto(w, resumo, FRACO, Font.systemFont(10.5), 1);
-
-    const quantos = pequeno ? 0 : (grande ? 7 : 3);
-    if (quantos > 0) {
-      w.addSpacer(8);
-      for (const item of dados.hoje.itens.slice(0, quantos)) {
-        const linha = w.addStack();
-        linha.centerAlignContent();
-        texto(linha, item.feito ? "●" : "○", item.feito ? AZUL : FRACO, Font.systemFont(8.5));
-        linha.addSpacer(6);
-        texto(linha, item.titulo, item.feito ? FRACO : TINTA, Font.systemFont(11), 1);
-        w.addSpacer(grande ? 5 : 3);
-      }
-      const sobra = dados.hoje.total - quantos;
-      if (sobra > 0) texto(w, "+" + sobra, FRACO, Font.systemFont(9.5));
-    }
-
-    w.addSpacer();
-    const rodape = w.addStack();
-    rodape.centerAlignContent();
-    texto(rodape, "Treinos da semana " + dados.semana.feitos + "/" + dados.semana.total, FRACO, Font.systemFont(9.5), 1);
-    if (grande && dados.proximo) {
-      rodape.addSpacer();
-      texto(rodape, dados.proximo.titulo, FRACO, Font.systemFont(9.5), 1);
-    }
-  }
-}
-
-if (config.runsInWidget) Script.setWidget(w);
-else if (pequeno) w.presentSmall();
-else if (grande) w.presentLarge();
-else w.presentMedium();
-Script.complete();
-SCRIPT;
+    return str_replace('"__ENDERECO__"', json_encode($url, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), file_get_contents(__DIR__ . '/server/widget-script.js'));
 }
 
 try {
@@ -146,10 +42,13 @@ try {
         $done = cv_done($r, $today);
         $feitos += $done ? 1 : 0;
         // Unfinished first, so a glance at the widget shows what is still missing.
-        $itens[] = ['titulo' => $r['title'], 'feito' => $done, 'tipo' => $r['kind'], 'ordem' => ($done ? 1 : 0)];
+        $missed = !$done && in_array($today, $r['details']['missed_dates'] ?? [], true);
+        $itens[] = ['titulo' => $r['title'], 'feito' => $done, 'tipo' => $r['kind'], 'nao_fez' => $missed, 'hora' => $r['details']['time'] ?? '',
+            'pontos' => cv_scores_on($r) ? cv_points($r) : 0, 'area' => $r['details']['area'] ?? ($r['kind'] === 'workout' ? 'corpo' : 'pessoal'),
+            'sequencia' => $r['kind'] === 'habit' ? cv_streak($r, $today)['streak'] : 0, 'ordem' => ($done ? 2 : ($missed ? 1 : 0))];
     }
     usort($itens, fn($a, $b) => $a['ordem'] <=> $b['ordem']);
-    $itens = array_map(fn($i) => ['titulo' => $i['titulo'], 'feito' => $i['feito'], 'tipo' => $i['tipo']], $itens);
+    $itens = array_map(function ($i) { unset($i['ordem']); return $i; }, $itens);
 
     $monday = date('Y-m-d', strtotime('monday this week'));
     $semana = ['feitos' => 0, 'total' => 0];
@@ -171,10 +70,32 @@ try {
         }
     }
 
+    // Pontos do dia e da semana, sequências e metas: os outros widgets leem daqui.
+    $score = cv_score($user, $today);
+    $dias = array_map(fn($d) => ['feitos' => $d['earned'], 'total' => $d['possible'], 'hoje' => $d['day'] === $today], $score['days']);
+    $seq = array_values(array_filter(array_map(fn($h) => ['titulo' => $h['title'], 'dias' => $h['streak']], $score['habits']), fn($h) => $h['dias'] > 0));
+    usort($seq, fn($a, $b) => $b['dias'] <=> $a['dias']);
+    $byId = array_column($records, null, 'id'); $metas = [];
+    foreach (cv_game($user, $today)['goals'] as $g) {
+        $d = $byId[$g['id']]['details'] ?? []; $marco = $g['current'] !== null ? ($g['milestones'][$g['current']]['title'] ?? '') : '';
+        $ano = $g['scope'] === 'ano' && substr((string)$g['day'], 0, 4) > substr($today, 0, 4);
+        $metas[] = ['titulo' => $g['title'], 'feito' => (int)($d['count'] ?? 0), 'total' => (int)($d['target'] ?? 0), 'unidade' => (string)($d['unit'] ?? ''),
+            'ritmo' => $ano ? null : $g['status'], 'marco' => $marco, 'dias' => $g['days_left'],
+            'comeca' => $ano ? (int)round((strtotime(substr($g['day'], 0, 4) . '-01-01') - strtotime($today)) / 86400) : 0];
+    }
+    $vac = cv_settings($user)['vacation'] ?? null;
+    $nomes = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']; $meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode([
         'titulo' => 'Hoje',
         'dia' => $today,
+        'dia_curto' => $nomes[(int)date('w')] . ' ' . (int)date('j') . ' ' . $meses[(int)date('n') - 1],
+        'pontos' => ['hoje' => ['feitos' => $score['today']['earned'], 'total' => $score['today']['possible']],
+            'semana' => ['feitos' => $score['earned'], 'meta' => $score['target'], 'total' => $score['possible']], 'dias' => $dias],
+        'sequencias' => array_slice($seq, 0, 8),
+        'metas' => array_slice($metas, 0, 10),
+        'ferias' => $vac && $today >= $vac['from'] && $today <= $vac['to'] ? ['ate' => date('d/m', strtotime($vac['to']))] : null,
         'hoje' => ['feitos' => $feitos, 'total' => count($itens), 'itens' => $itens],
         'semana' => $semana,
         'proximo' => $proximo,

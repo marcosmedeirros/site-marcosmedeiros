@@ -422,6 +422,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var
 .checks{border:0;padding:0;margin:12px 0 6px}
 .checks legend{font-size:14px;color:var(--muted);margin-bottom:6px}
 .check{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:var(--r-sm);background:var(--surface-2);font-size:14.5px}
+.widget-help{margin:8px 0 14px}.widget-help b{color:var(--ink)}
 .week-card{border:1px solid var(--line-strong)}
 @container (min-width:700px){.week-card .week-lines{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}}
 /* Cor da área */

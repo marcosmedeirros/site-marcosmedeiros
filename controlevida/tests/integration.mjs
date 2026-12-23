@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import path from 'node:path';
+import path from 'node:path';import {fileURLToPath} from 'node:url';
 import {createServer} from 'node:net';
 import {createServer as createHttpServer} from 'node:http';
 import {randomBytes,createHash} from 'node:crypto';
@@ -132,6 +132,19 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.ok(script.includes(token),'the script carries its own address');
     const file=path.join(temp,'widget.mjs');await writeFile(file,script);
     assert.equal(spawnSync(process.execPath,['--check',file],{encoding:'utf8'}).status,0,'the generated script parses');
+    // O script roda de verdade num Scriptable de mentira: cada widget, em cada tamanho, com os dados do servidor.
+    assert.ok(depois.pontos.semana.meta>0&&depois.pontos.dias.length===7,'points of the day and the week');
+    assert.ok(Array.isArray(depois.metas)&&Array.isArray(depois.sequencias));
+    assert.ok(depois.hoje.itens.every(i=>'pontos' in i&&'area' in i&&'sequencia' in i&&'nao_fez' in i));
+    const feed=path.join(temp,'widget.json');await writeFile(feed,JSON.stringify(depois));
+    const mock=path.join(path.dirname(fileURLToPath(import.meta.url)),'scriptable-mock.mjs');
+    for(const tipo of ['dia','tarefas','habitos','semana','metas'])for(const familia of ['small','medium','large','accessoryCircular','accessoryRectangular','accessoryInline'])for(const preview of ['0','1']){
+      if(preview==='1'&&familia.startsWith('accessory'))continue;
+      const out=spawnSync(process.execPath,[mock,file,feed,tipo,familia],{encoding:'utf8',env:{...process.env,PREVIEW:preview}});
+      assert.equal(out.status,0,`${tipo} ${familia}: ${out.stderr.split('\n').find(l=>l.includes('Error'))||out.stderr.slice(0,300)}`);
+      if(tipo==='tarefas'&&familia==='large')assert.ok(JSON.parse(out.stdout).includes('Limpar cozinha'),'the task list names the task');
+    }
+    for(const feedBad of ['{}','{"erro":"indisponivel"}']){await writeFile(feed,feedBad);assert.equal(spawnSync(process.execPath,[mock,file,feed,'dia','medium'],{encoding:'utf8',env:{...process.env,PREVIEW:'0'}}).status,0,'offline still draws');}
     await api('link',{name:'widget',enable:false});
     assert.equal((await fetch(`${base}/widget.php?t=${token}`)).status,404,'revoking kills the link');
     for(const r of [chore,marcado,money])assert.ok((await(await api('archive',{id:r.id,revision:r.revision,archived:true})).json()).ok);
