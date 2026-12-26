@@ -785,7 +785,11 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal(goal.details.milestones[1].done,false);
     goal=(await(await api('save',{id:goal.id,revision:goal.revision,kind:'goal',title:'Correr 10 km!',day:'2026-12-31',details:{}})).json()).data;
     assert.equal(goal.details.milestones.length,3,'editing in the form keeps the milestones');
+    assert.equal((await get('bootstrap')).settings.stats_from,'2026-12-29','summaries start with the fresh start');
+    assert.equal((await get('game&day=2026-11-12')).map.every(d=>d.ratio===null)&&(await get('game&day=2026-11-12')).areas.length,0,'nothing before the start weighs on the summaries');
+    assert.equal((await(await api('season',{stats_from:'2026-01-01'})).json()).data.stats_from,'2026-01-01');
     const g=await get('game&day=2026-11-12');
+    assert.equal(g.from,'2026-01-01');
     assert.equal(g.challenge.kept,2,'kept days, not a streak: the 11th missed reading and broke nothing');
     assert.deepEqual(g.challenge.grid.slice(0,4).map(x=>x.ratio),[1,0.5,1,null]);
     assert.equal(g.challenge.end,'2027-01-08');

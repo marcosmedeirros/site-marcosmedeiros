@@ -11,7 +11,7 @@ require_once __DIR__ . '/fit.php';
 function cv_chat_extra_schema(): array {
     $day = ['type' => 'string', 'description' => 'Data local, formato YYYY-MM-DD. Padrao: hoje.'];
     $foto = ['type' => 'string', 'description' => 'Codigo de uma foto anexada na conversa (12 caracteres, vem escrito logo antes da foto).'];
-    $cat = ['type' => 'string', 'enum' => CV_CLOSET_CATS, 'description' => 'camiseta (ou camiseta:curta, camiseta:longa, camiseta:regata), bermuda, calca, tenis, casaco, acessorio. Vazio: sem categoria.'];
+    $cat = ['type' => 'string', 'enum' => CV_CLOSET_CATS, 'description' => 'camiseta:curta (camiseta de manga curta), camiseta:longa (manga longa), camiseta:regata (regatas), calca, bermuda, tenis, casaco, acessorio. Toda camiseta vai em uma das tres; nao use camiseta sozinho. Vazio: sem categoria.'];
     $id = ['type' => 'string'];
     $obj = fn(array $props, array $required = []) => ['type' => 'object', 'properties' => $props ?: (object)[], 'additionalProperties' => false] + ($required ? ['required' => $required] : []);
     $exercise = $obj(['name' => ['type' => 'string'], 'sets' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 12], 'reps' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200], 'kg' => ['type' => 'number', 'minimum' => 0]], ['name']);

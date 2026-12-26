@@ -1101,3 +1101,8 @@ dialog[open]::backdrop{animation:fade var(--mid)}
 .text-button,.pager-label{min-width:44px}
 .areas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .area{min-width:0}
+
+/* ---- No celular, Você fica na barra de baixo junto dos outros menus; o atalho do topo sai ---- */
+@media (max-width:899px){.top .avatar{display:none}}
+.bottom-nav.six .tab-item{font-size:11px;gap:3px;min-width:0}
+.bottom-nav.six .tab-item span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

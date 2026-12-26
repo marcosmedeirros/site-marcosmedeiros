@@ -12,6 +12,9 @@ const CV_STREAK_LOOKBACK = 730;
 const CV_WEEK_BONUS = 100;
 // A carteira conta a partir do início da temporada (Ajustes pode mudar).
 const CV_SEASON_START = '2027-01-01';
+// Os resumos (padrões, mapas, áreas, ritmo) só olham do começo para cá: o que veio antes não pesa.
+const CV_STATS_FROM = '2026-12-29';
+function cv_stats_from(string $user): string { return cv_settings($user)['stats_from'] ?? CV_STATS_FROM; }
 
 function cv_points(array $r): int { return CV_WEIGHTS[$r['details']['weight'] ?? 'normal'] ?? CV_WEIGHTS['normal']; }
 
@@ -251,18 +254,20 @@ function cv_game(string $user, ?string $day = null): array {
     $items = array_values(array_filter($all, 'cv_scores_on'));
     $byId = array_column($all, null, 'id');
     $range = fn(int $n) => array_map(fn($i) => date('Y-m-d', strtotime("$day -$i days")), range($n - 1, 0));
+    $from = cv_stats_from($user);
+    $since = fn(int $n) => array_values(array_filter($range($n), fn($d) => $d >= $from));
 
     // Mapa de dias: os últimos 60, um quadrado por dia, mais forte quanto mais foi feito.
-    $map = array_map(function ($d) use ($items) { [$p, $e] = cv_day_ratio($items, $d); return ['day' => $d, 'ratio' => $p ? round($e / $p, 2) : null]; }, $range(60));
+    $map = array_map(function ($d) use ($items, $from) { [$p, $e] = $d < $from ? [0, 0] : cv_day_ratio($items, $d); return ['day' => $d, 'ratio' => $p ? round($e / $p, 2) : null]; }, $range(60));
 
     // Mapa por hábito.
     $habits = [];
-    foreach ($items as $r) if ($r['kind'] === 'habit') $habits[] = ['id' => $r['id'], 'title' => $r['title'], 'area' => $r['details']['area'] ?? 'pessoal', 'days' => array_map(fn($d) => cv_due($r, $d) ? (cv_done($r, $d) ? 1 : 0) : null, $range(60))];
+    foreach ($items as $r) if ($r['kind'] === 'habit') $habits[] = ['id' => $r['id'], 'title' => $r['title'], 'area' => $r['details']['area'] ?? 'pessoal', 'days' => array_map(fn($d) => $d >= $from && cv_due($r, $d) ? (cv_done($r, $d) ? 1 : 0) : null, $range(60))];
 
     // Áreas da vida: ritmo dos últimos 30 dias. Ritmo recente, não nota.
     $areas = [];
     foreach (CV_LIFE_AREAS as $a) $areas[$a] = ['area' => $a, 'possible' => 0, 'earned' => 0];
-    foreach ($range(30) as $d) foreach ($items as $r) {
+    foreach ($since(30) as $d) foreach ($items as $r) {
         $a = $r['details']['area'] ?? ($r['kind'] === 'workout' ? 'corpo' : 'pessoal');
         [$p, $e] = cv_score_day($r, $d); $areas[$a]['possible'] += $p; $areas[$a]['earned'] += $e;
     }
@@ -270,7 +275,7 @@ function cv_game(string $user, ?string $day = null): array {
 
     // Padrão da semana: de segunda a domingo, nas últimas 8 semanas.
     $week = array_fill(1, 7, [0, 0]);
-    foreach ($range(56) as $d) { [$p, $e] = cv_day_ratio($items, $d); $n = (int)date('N', strtotime($d)); $week[$n][0] += $p; $week[$n][1] += $e; }
+    foreach ($since(56) as $d) { [$p, $e] = cv_day_ratio($items, $d); $n = (int)date('N', strtotime($d)); $week[$n][0] += $p; $week[$n][1] += $e; }
     $pattern = []; foreach ($week as $n => [$p, $e]) $pattern[] = ['weekday' => $n, 'ratio' => $p ? round($e / $p, 2) : null];
 
     // Metas com marcos e com o ritmo dos hábitos ligados nos últimos 14 dias.
@@ -278,7 +283,7 @@ function cv_game(string $user, ?string $day = null): array {
     foreach ($all as $r) if ($r['kind'] === 'goal' && $r['status'] !== 'done') {
         $ms = $r['details']['milestones'] ?? [];
         $linked = array_values(array_filter(array_map(fn($id) => $byId[$id] ?? null, $r['details']['habit_ids'] ?? [])));
-        $p = 0; $e = 0; foreach ($range(14) as $d) { [$rp, $re] = cv_day_ratio($linked, $d); $p += $rp; $e += $re; }
+        $p = 0; $e = 0; foreach ($since(14) as $d) { [$rp, $re] = cv_day_ratio($linked, $d); $p += $rp; $e += $re; }
         $pace = $p ? round($e / $p, 2) : null;
         $current = null; foreach ($ms as $i => $m) if (!$m['done']) { $current = $i; break; }
         $goals[] = ['id' => $r['id'], 'title' => $r['title'], 'scope' => $r['details']['scope'] ?? 'objetivo', 'day' => $r['day'],
@@ -292,6 +297,6 @@ function cv_game(string $user, ?string $day = null): array {
     $challenge = isset($settings['challenge']) ? cv_challenge($all, $settings['challenge'], $day) : null;
     $junkFrom = date('Y-m-d', strtotime("$day -59 days"));
     $junk = cv_junk_days($user, $junkFrom, $day);
-    $clean = 0; foreach (array_reverse($range(60)) as $d) { if (isset($junk[$d])) break; $clean++; }
-    return ['day' => $day, 'map' => $map, 'habits' => $habits, 'areas' => $areas, 'week_pattern' => $pattern, 'goals' => $goals, 'challenge' => $challenge, 'junk' => ['days' => $junk, 'clean_streak' => $clean]];
+    $clean = 0; foreach (array_reverse($since(60)) as $d) { if (isset($junk[$d])) break; $clean++; }
+    return ['day' => $day, 'from' => $from, 'map' => $map, 'habits' => $habits, 'areas' => $areas, 'week_pattern' => $pattern, 'goals' => $goals, 'challenge' => $challenge, 'junk' => ['days' => $junk, 'clean_streak' => $clean]];
 }

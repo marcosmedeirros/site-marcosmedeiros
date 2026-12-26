@@ -34,6 +34,8 @@ const roomy = matchMedia('(min-width:1240px)');     // e aqui o chat fica fixo �
 
 const views = {today:['Hoje','circle-dot'],agenda:['Agenda','calendar-days'],chat:['Assistente','sparkles'],fit:['Fit','dumbbell'],money:['Dinheiro','wallet'],you:['Você','user-round'],habits:['Hábitos','circle-check'],miro:['Quadro','sticky-note'],progress:['Evolução','camera'],history:['Histórico','history'],settings:['Ajustes','settings-2']};
 const mainViews = ['today','agenda','chat','fit','money'];
+const statsFrom = () => S.settings.stats_from||'2026-12-29';
+const sinceNote = n => statsFrom()>shift(S.today,-n)?(statsFrom()>S.today?`Começa a contar em ${dayLabel(statsFrom())}.`:`Conta desde ${dayLabel(statsFrom())}.`):'';
 // Endereços antigos continuam abrindo a tela certa.
 const oldViews = {tasks:['agenda'],calendar:['agenda','agendaTab','mes'],finance:['money'],workouts:['fit'],meals:['fit'],notes:['you','youTab','notas']};
 const kinds = {task:['Tarefa','list-checks'],event:['Evento','calendar-days'],habit:['Hábito','circle-check'],transaction:['Lançamento','wallet'],workout:['Treino','dumbbell'],meal:['Refeição','utensils'],note:['Nota','notebook-pen'],goal:['Meta','flag'],reward:['Recompensa','gift'],memory:['Memória','brain'],session:['Treino feito','dumbbell'],measure:['Medida','ruler']};
@@ -455,7 +457,7 @@ async function marketList() {
 }
 function foodWeekCard() {
   const t=fit().targets, daysSoFar=weekOf(S.today).filter(d=>d<=S.today), junk=junkMap(), clean=daysSoFar.filter(d=>!junk[d]).length;
-  const since=shift(S.today,-27), bySlot={}; records('meal').filter(r=>r.details.junk&&r.day>=since&&r.day<=S.today).forEach(r=>bySlot[r.details.meal]=(bySlot[r.details.meal]||0)+1);
+  const since=[shift(S.today,-27),statsFrom()].sort()[1], bySlot={}; records('meal').filter(r=>r.details.junk&&r.day>=since&&r.day<=S.today).forEach(r=>bySlot[r.details.meal]=(bySlot[r.details.meal]||0)+1);
   const top=Object.entries(bySlot).sort((a,b)=>b[1]-a[1])[0];
   const lines=[`<li>${icon('shield-check')}<span><b>${clean} de ${plural(daysSoFar.length,'dia','dias')}</b> sem besteira nesta semana.</span></li>`,
     `<li>${icon('pizza')}<span>${top?`A besteira aparece mais em <b>${mealNames[top[0]].toLowerCase()}</b>: ${plural(top[1],'vez','vezes')} em 4 semanas.`:'Nenhuma besteira registrada em 4 semanas.'}</span></li>`];
@@ -481,8 +483,8 @@ function fitView() {
   if(!parts.some(x=>x[0]===S.fitTab))S.fitTab=parts[0][0];
   const seg=parts.length>1?tabs('fit-tab',S.fitTab,parts):'';
   if(S.fitTab==='comida') {
-    const junk=junkMap(), range=Array.from({length:60},(_,i)=>shift(S.today,i-59)); let clean=0; for(const d of [...range].reverse()){if(junk[d])break;clean++;}
-    const sweets=card('Dias sem besteira',`<p class="figure"><strong>${clean}${clean===60?'+':''}</strong><span>${clean===1?'dia limpo':'dias limpos'} seguidos</span></p>${squares(range.map(d=>({day:d,ratio:junk[d]?0:1,cls:junk[d]?'junk-day':'green',title:junk[d]?`${dayLabel(d)}: ${junk[d].join(', ')}`:`${dayLabel(d)}, limpo`})))}<p class="muted small">Quadrado aceso é dia limpo. Conta só o que foi registrado, nos últimos 60 dias.</p>`);
+    const junk=junkMap(), range=Array.from({length:60},(_,i)=>shift(S.today,i-59)); let clean=0; for(const d of [...range].reverse()){if(junk[d]||d<statsFrom())break;clean++;}
+    const sweets=card('Dias sem besteira',`<p class="figure"><strong>${clean}${clean===60?'+':''}</strong><span>${clean===1?'dia limpo':'dias limpos'} seguidos</span></p>${squares(range.map(d=>d<statsFrom()?{day:d,ratio:null,title:`${dayLabel(d)}: antes do começo`}:({day:d,ratio:junk[d]?0:1,cls:junk[d]?'junk-day':'green',title:junk[d]?`${dayLabel(d)}: ${junk[d].join(', ')}`:`${dayLabel(d)}, limpo`})))}<p class="muted small">Quadrado aceso é dia limpo. Conta só o que foi registrado, nos últimos 60 dias. ${sinceNote(60)}</p>`);
     return `${head('Fit','',iconButton('plus','Registrar refeição',`data-new="meal" data-meal="${slotNow()}" data-day="${S.day}"`))}${seg}<div class="two"><div>${foodCard()}${menuCard()}</div><div>${foodWeekCard()}${sweets}</div></div>`;
   }
   const tiles=`<div class="fit-week">${week.map(d=>{const items=plan.filter(x=>x.d===d),good=items.length&&items.every(x=>done(x.r,d));return `<div class="fit-day ${good?'lit':''} ${items.length?'':'rest'} ${d===S.today?'today':''}"><small>${days[weekday(d)-1]}</small>${icon(items[0]?activityIcons[items[0].r.details.activity]||'activity':'moon-star')}</div>`;}).join('')}</div>`;
@@ -591,7 +593,7 @@ function weekCard() {
 
 // ---------- Padrões ----------
 function patterns() {
-  const end=shift(S.today,-1), span=Array.from({length:56},(_,i)=>shift(end,-i)).reverse(), out=[];
+  const end=shift(S.today,-1), span=Array.from({length:56},(_,i)=>shift(end,-i)).reverse().filter(d=>d>=statsFrom()), out=[], when=sinceNote(56)?`desde ${dayLabel(statsFrom())}`:'nas últimas 8 semanas';
   const habits=records('habit').filter(repeats);
   let best=null;
   for(const r of habits){
@@ -602,7 +604,7 @@ function patterns() {
     const weak=per.map((p,i)=>({...p,i,ratio:p.due?p.ok/p.due:1})).filter(p=>p.due>=3&&p.ratio<=all-.3).sort((a,b)=>a.ratio-b.ratio)[0];
     if(weak)out.push(`<li>${icon('calendar-x')}<span><b>${esc(r.title)}</b> costuma falhar ${weak.i>=5?'aos':'às'} ${dayNames[weak.i].toLowerCase()}s: ${weak.ok} de ${weak.due}, contra ${pct(all)} nos outros dias.</span></li>`);
   }
-  if(best&&best.all>=.7)out.unshift(`<li>${icon('flame')}<span><b>${esc(best.r.title)}</b> é o seu hábito mais firme: ${pct(best.all)} nas últimas 8 semanas.</span></li>`);
+  if(best&&best.all>=.7)out.unshift(`<li>${icon('flame')}<span><b>${esc(best.r.title)}</b> é o seu hábito mais firme: ${pct(best.all)} ${when}.</span></li>`);
   const why={}; for(const r of [...habits,...records('task'),...records('workout')])for(const [d,y] of Object.entries(r.details.missed_why||{}))if(d>=span[0])why[y]=(why[y]||0)+1;
   const top=Object.entries(why).sort((a,b)=>b[1]-a[1])[0];
   if(top&&top[1]>=2)out.push(`<li>${icon('battery-low')}<span>O que mais atrapalha: <b>${reasons[top[0]]}</b>, ${top[1]} vezes.</span></li>`);
@@ -612,7 +614,7 @@ function patterns() {
   if(tDays.length>=4&&rDays.length>=4){const a=tDays.filter(d=>junk.has(d)).length/tDays.length,b=rDays.filter(d=>junk.has(d)).length/rDays.length;
     if(b-a>=.15)out.push(`<li>${icon('salad')}<span>Nos dias de treino você come melhor: besteira em ${pct(a)} deles, contra ${pct(b)} nos outros.</span></li>`);
     else if(a-b>=.15)out.push(`<li>${icon('pizza')}<span>Depois de treinar a besteira aparece mais: ${pct(a)} dos dias de treino, contra ${pct(b)}.</span></li>`);}
-  return card('Padrões',out.length?`<ul class="week-lines">${out.slice(0,5).join('')}</ul><p class="muted small">Das últimas 8 semanas.</p>`:'<p class="muted">Ainda é pouco dado. Com umas semanas de uso, aparece aqui o que funciona e o que atrapalha.</p>');
+  return card('Padrões',out.length?`<ul class="week-lines">${out.slice(0,5).join('')}</ul><p class="muted small">${sinceNote(56)||'Das últimas 8 semanas.'}</p>`:'<p class="muted">'+(sinceNote(56)?sinceNote(56)+' ':'')+'Ainda é pouco dado. Com umas semanas de uso, aparece aqui o que funciona e o que atrapalha.</p>');
 }
 
 // ---------- Meta com número ----------
@@ -645,7 +647,7 @@ function challengeCard() {
 }
 function progressoTab() {
   const g=S.game, low=[...g.week_pattern].filter(x=>x.ratio!==null).sort((a,b)=>a.ratio-b.ratio)[0];
-  return `<div class="two"><div>${challengeCard()}${patterns()}${card('Últimos 60 dias',`${squares(g.map.map(d=>({...d,title:`${dayLabel(d.day)}: ${d.ratio===null?'sem nada marcado':pct(d.ratio)}`})))}<p class="muted small">Mais aceso, mais coisa feita.</p>`)}</div><div>${card('Áreas da vida',g.areas.length?`<div class="areas">${g.areas.map(a=>`<div class="area" data-area="${a.area}">${icon(lifeAreas[a.area][1])}<span>${lifeAreas[a.area][0]}</span><b>${pct(a.ratio)}</b>${bar(a.ratio,'tint')}</div>`).join('')}</div><p class="muted small">Ritmo dos últimos 30 dias. Sobe e desce com a fase, não é nota.</p>`:empty('Aparece quando houver hábitos e tarefas.'))}${card('Padrão da semana',`<div class="pattern">${g.week_pattern.map(x=>`<div><span>${dayNames[x.weekday-1]}</span>${bar(x.ratio||0,'volt')}<b>${x.ratio===null?'':pct(x.ratio)}</b></div>`).join('')}</div>${low&&low.ratio<.7?`<p class="muted small">${dayNames[low.weekday-1]} é o dia que mais pede folga no plano.</p>`:''}`)}</div></div>`;
+  return `<div class="two"><div>${challengeCard()}${patterns()}${card('Últimos 60 dias',`${squares(g.map.map(d=>({...d,title:`${dayLabel(d.day)}: ${d.day<statsFrom()?'antes do começo':d.ratio===null?'sem nada marcado':pct(d.ratio)}`})))}<p class="muted small">Mais aceso, mais coisa feita. ${sinceNote(60)}</p>`)}</div><div>${card('Áreas da vida',g.areas.length?`<div class="areas">${g.areas.map(a=>`<div class="area" data-area="${a.area}">${icon(lifeAreas[a.area][1])}<span>${lifeAreas[a.area][0]}</span><b>${pct(a.ratio)}</b>${bar(a.ratio,'tint')}</div>`).join('')}</div><p class="muted small">Ritmo dos últimos 30 dias. Sobe e desce com a fase, não é nota. ${sinceNote(30)}</p>`:empty('Aparece quando houver hábitos e tarefas.'))}${card('Padrão da semana',`<div class="pattern">${g.week_pattern.map(x=>`<div><span>${dayNames[x.weekday-1]}</span>${bar(x.ratio||0,'volt')}<b>${x.ratio===null?'':pct(x.ratio)}</b></div>`).join('')}</div>${low&&low.ratio<.7?`<p class="muted small">${dayNames[low.weekday-1]} é o dia que mais pede folga no plano.</p>`:''}${sinceNote(56)?`<p class="muted small">${sinceNote(56)}</p>`:''}`)}</div></div>`;
 }
 function goalCard(g) {
   const r=find(g.id); if(!r)return '';
@@ -716,9 +718,10 @@ function memoriaTab() {
   return `<p class="lead">Isto é tudo que o assistente sabe sobre você. Edite ou apague o que quiser, ou diga no chat “lembra que…”.</p><div class="stack">${side('memory').map(r=>`<div class="memory">${icon('brain')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${r.details.notes?`<small>${esc(r.details.notes)}</small>`:''}</button>${iconButton('x',`Esquecer: ${r.title}`,`data-archive="${r.id}"`)}</div>`).join('')||empty('Ele ainda não guardou nada.')}</div><button type="button" class="secondary" data-new="memory">${icon('plus')}Ensinar algo</button>`;
 }
 /* Guarda-roupa: uma foto por peça, com nome e categoria; looks juntam peças; "usei hoje" conta o uso. */
-const closetCats = {camiseta:'Camisetas',bermuda:'Bermudas',calca:'Calças',tenis:'Tênis',casaco:'Casacos',acessorio:'Acessórios'};
-const closetSubs = {camiseta:{curta:'Manga curta',longa:'Manga longa',regata:'Regatas'}};
-const catMain = c => c.split(':')[0], catSub = c => c.split(':')[1]||'';
+const closetCats = {'camiseta:curta':'Camiseta curta','camiseta:longa':'Camiseta longa','camiseta:regata':'Regatas',calca:'Calças',bermuda:'Bermudas',tenis:'Tênis',casaco:'Casacos',acessorio:'Acessórios'};
+const closetSubs = {};
+// Uma lista só, sem subcategoria. Peça antiga marcada só como "camiseta" aparece em Sem categoria até ser arrumada.
+const catMain = c => closetCats[c]?c:'', catSub = () => '';
 const catOptions = () => { const o={'':'Sem categoria'}; for(const [k,l] of Object.entries(closetCats)){o[k]=l;for(const [s,sl] of Object.entries(closetSubs[k]||{}))o[k+':'+s]=l+', '+sl.toLowerCase();} return o; };
 const closetSorts = {novo:'Recentes',menos:'Menos usadas',mais:'Mais usadas'};
 const pieceSrc = (r,thumb) => `closet.php?action=file&id=${r.id}${thumb?'&size=thumb':''}`;
@@ -736,7 +739,7 @@ function roupasTab() {
   return seg+(S.closetTab==='looks'?looksPane():piecesPane());
 }
 function piecesPane() {
-  const all=S.closet.pieces, inCat=c=>all.filter(r=>c==='none'?r.category==='':catMain(r.category)===c), loose=inCat('none').length;
+  const all=S.closet.pieces, inCat=c=>all.filter(r=>catMain(r.category)===(c==='none'?'':c)), loose=inCat('none').length;
   if(S.closetCat!=='all'&&!inCat(S.closetCat).length){S.closetCat='all';S.closetSub='';}
   const cat=S.closetCat, subs=closetSubs[cat]||{}, mine=cat==='all'?all:inCat(cat);
   if(S.closetSub&&!mine.some(r=>catSub(r.category)===S.closetSub))S.closetSub='';
@@ -901,7 +904,7 @@ function settingsView() {
   const a=S.settings.assistant||{}, m=S.settings.migration, st=S.settings.strava||{}, web=name=>new URL(name,location.href).href;
   const synced=st.last_sync?`, última sincronia em ${new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(st.last_sync*1000))}`:'';
   const assistant=card('Assistente',`<form id="assistant-form"><label>Chave da API do Claude<input name="api_key" type="password" autocomplete="off" placeholder="${a.configurado?'Já guardada. Preencha só para trocar':'sk-ant-...'}"></label><label class="switch"><span>Abrir o app só com o chat<small>As telas ficam a um toque</small></span><input type="checkbox" name="chat_only" ${a.chat_only?'checked':''}><i></i></label><div class="actions"><button class="primary compact" type="submit">Salvar</button>${a.configurado?'<button class="text-button danger" type="button" data-assistant-forget>Apagar a chave</button>':''}</div></form><p class="muted small">A chave fica no servidor e nunca volta para esta tela. O uso é cobrado na sua conta da API.</p><div id="chat-usage"></div>${copyField('Endereço do conector (MCP)',S.mcpUrl)}<div id="connections"><p class="muted small">Carregando conexões...</p></div>`);
-  const money=card('Dinheiro e temporada',`<form id="settings-form"><label>Saldo inicial (R$)<input name="balance" inputmode="decimal" value="${((S.settings.initial_balance_cents||0)/100).toFixed(2).replace('.',',')}" required></label><label>Categorias, uma por linha<textarea name="categories" rows="6" required>${esc(S.settings.categories.join('\n'))}</textarea></label><button class="primary compact" type="submit">Salvar</button></form><form id="season-form"><label>A carteira de pontos conta desde<input type="date" name="season_start" value="${esc(S.wallet?.season_start||'2027-01-01')}" required></label><button class="secondary compact" type="submit">Mudar início</button></form>`);
+  const money=card('Dinheiro e temporada',`<form id="settings-form"><label>Saldo inicial (R$)<input name="balance" inputmode="decimal" value="${((S.settings.initial_balance_cents||0)/100).toFixed(2).replace('.',',')}" required></label><label>Categorias, uma por linha<textarea name="categories" rows="6" required>${esc(S.settings.categories.join('\n'))}</textarea></label><button class="primary compact" type="submit">Salvar</button></form><form id="season-form"><label>A carteira de pontos conta desde<input type="date" name="season_start" value="${esc(S.wallet?.season_start||'2027-01-01')}" required></label><label>Padrões, mapas e ritmo contam desde<input type="date" name="stats_from" value="${esc(statsFrom())}" required></label><p class="muted small">O que você marcou antes dessa data continua guardado, só não entra nas médias.</p><button class="secondary compact" type="submit">Mudar início</button></form>`);
   const data=card('Seus dados',`${m?`<p class="muted small">Importação do app anterior feita em ${dayLabel(m.imported_at.slice(0,10))}, de ${dayLabel(m.from)} a ${dayLabel(m.to)}.</p>`:''}<div class="actions"><button type="button" class="secondary compact" data-backup>${icon('download')}Exportar tudo</button><label class="secondary compact file-label">${icon('upload')}Importar arquivo<input type="file" id="import-file" accept="application/json,.json"></label><button type="button" class="secondary compact" data-migrate>${icon('database')}Importar do app anterior</button><button type="button" class="text-button" data-archives>${icon('archive')}Arquivados</button></div><div id="archives"></div>`);
   const links=card('Conexões',`${integration('calendar-days','Calendário do celular',S.settings.calendar_token?'Assinatura ativa. Trate o endereço como senha':'Assine sua agenda no iPhone ou no Google',linkButton('calendar'))}${S.settings.calendar_token?copyField('Endereço da assinatura',linkUrl('calendar'),true):''}${integration('smartphone','Widget na tela de início',S.settings.widget_token?'Ativo. Cole o script no Scriptable':'Dia, tarefas, hábitos, semana e metas, pelo app Scriptable',linkButton('widget'))}${S.settings.widget_token?`<button type="button" class="secondary compact" data-copy-script>${icon('copy')}Copiar script dos widgets</button><p class="muted small widget-help">Um script faz todos. Ao pôr o widget na tela, segure nele, toque em Editar Widget e escreva em Parameter: <b>dia</b>, <b>tarefas</b>, <b>habitos</b>, <b>semana</b> ou <b>metas</b>. Funciona nos tamanhos pequeno, médio, grande e na tela de bloqueio.</p>`:''}${integration('zap','Atalhos e Siri',S.settings.atalhos_token?'Ativo. Use o endereço e a chave nos seus atalhos':'Marcar hábito por voz',linkButton('atalhos'))}${S.settings.atalhos_token?`${copyField('Endereço dos atalhos',web('atalhos.php'))}${copyField('Chave dos atalhos',S.settings.atalhos_token,true)}<p class="muted small">Em “Obter conteúdo da URL”: método POST, corpo JSON, com os campos t, acao e o resto conforme a ação.</p>`:''}${integration('activity','Strava',st.conectado?`Conectado${st.atleta?` como ${esc(st.atleta)}`:''}${synced}`:'Traz corridas e treinos sozinho',st.conectado?'<button type="button" class="text-button" data-strava="sync">Sincronizar</button><button type="button" class="text-button danger" data-strava="disconnect">Desligar</button>':st.configurado?'<button type="button" class="text-button" data-strava="connect">Conectar</button>':'')}${st.conectado?'':`<details class="more"><summary>Credenciais do Strava</summary><form id="strava-form"><label>Client ID<input name="client_id" inputmode="numeric" value="${esc(st.client_id||'')}" required></label><label>Client Secret<input name="client_secret" type="password" placeholder="${st.configurado?'Já guardado. Preencha para trocar':''}" ${st.configurado?'':'required'}></label><button class="secondary compact" type="submit">Salvar credenciais</button></form><p class="muted small">Pegue os dois em strava.com/settings/api e use marcosmedeiros.site em “Authorization Callback Domain”.</p></details>`}`);
   const account=card('Conta',`<div class="setting">${icon('user-round')}<span>${esc(S.user.name)}<small>${esc(S.user.email)}</small></span><button type="button" class="text-button danger" data-logout>Sair</button></div>`);
@@ -930,7 +933,7 @@ function focusKey() {
   return `#${root.id} button${keys.map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('')}`;
 }
 const parentView = {settings:'you',history:'you',habits:'today',progress:'fit'};
-const navItem = (key,cls) => { const on=key===S.view||(parentView[S.view]===key&&!(cls==='side-item'&&S.view==='settings')); return `<button type="button" class="${cls} ${on?'on':''} nav-${key}" data-view="${key}" ${key===S.view?'aria-current="page"':''}>${icon(views[key][1])}<span>${views[key][0]}</span></button>`; };
+const navItem = (key,cls) => { const on=key===S.view||(parentView[S.view]===key&&!(cls==='side-item'&&S.view==='settings')); return `<button type="button" class="${cls} ${on?'on':''} nav-${key}" data-view="${key}" ${key===S.view?'aria-current="page"':''} ${cls==='tab-item'&&key==='chat'?'aria-label="Assistente"':''}>${icon(views[key][1])}<span>${cls==='tab-item'&&key==='chat'?'Chat':views[key][0]}</span></button>`; };
 function render() {
   if(!S.user)return;
   queueMicrotask(updateBadge);
@@ -941,8 +944,9 @@ function render() {
   shell.classList.toggle('board-mode',S.view==='miro');
   const shown=mainViews.filter(viewOn);
   $('#navigation').innerHTML=[...shown,'you'].map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
-  $('#bottom-nav').innerHTML=(shown.length<4?[...shown,'you']:shown).map(k=>navItem(k,'tab-item')).join('');
-  $('#bottom-nav').style.gridTemplateColumns=`repeat(${shown.length<4?shown.length+1:shown.length},1fr)`;
+  $('#bottom-nav').innerHTML=[...shown,'you'].map(k=>navItem(k,'tab-item')).join('');
+  $('#bottom-nav').style.gridTemplateColumns=`repeat(${shown.length+1},1fr)`;
+  $('#bottom-nav').classList.toggle('six',shown.length>4);
   main.innerHTML=renderers[S.view]();
   hydrate(main); icons();
   $$('.tabs .on,.closet-chips .on',main).forEach(el=>{const p=el.parentElement,a=el.getBoundingClientRect(),b=p.getBoundingClientRect();if(a.left<b.left||a.right>b.right)p.scrollLeft+=a.left-b.left-(b.width-a.width)/2;});
@@ -1426,7 +1430,7 @@ const forms = {
   'piece-form':async(form,fd)=>{S.closet=await closetApi('update',{id:fd.get('piece'),name:String(fd.get('name')||'').trim(),category:fd.get('category')});closeSheet();render();toast('Peça salva.');},
   'budget-form':async(form,fd)=>{const b={};for(const [k,v] of fd.entries())if(k.startsWith('b:')&&String(v).trim())b[k.slice(2)]=cents(v);S.settings.budgets=await api('budgets',{budgets:b});closeSheet();render();toast('Orçamento salvo.');},
   'settings-form':async(form,fd)=>{await api('settings',{initial_balance_cents:cents(fd.get('balance')),categories:fd.get('categories').split('\n').map(s=>s.trim()).filter(Boolean)});await refresh();toast('Ajustes salvos.');},
-  'season-form':async(form,fd)=>{await api('season',{season_start:fd.get('season_start')});await refresh();toast('Início da temporada atualizado.');}
+  'season-form':async(form,fd)=>{await api('season',{season_start:fd.get('season_start'),stats_from:fd.get('stats_from')});S.game=null;await refresh();toast('Início atualizado.');}
 };
 document.addEventListener('submit',async event=>{
   const form=event.target, run=forms[form.id]; if(!run)return; event.preventDefault();

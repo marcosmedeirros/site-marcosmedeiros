@@ -893,3 +893,10 @@
 :root:is([data-theme="minimalista"],[data-theme="caderno"]) :is(.tabs button,.hud){min-width:44px}
 :root[data-theme="gamer"] .area{font-size:12px;gap:6px;padding:12px 10px}
 :root[data-theme="gamer"] .area b{font-size:12px}
+/* Seis menus na barra de baixo: letra um pouco menor nos temas só de texto */
+:root[data-theme="suico"] .bottom-nav.six .tab-item{font-size:12.5px}
+:root[data-theme="placar"] .bottom-nav.six .tab-item{font-size:12.5px}
+:root[data-theme="gamer"] .bottom-nav.six .tab-item{font-size:8.5px}
+:root[data-theme="minimalista"] .bottom-nav.six .tab-item{font-size:12.5px}
+:root[data-theme="caderno"] .bottom-nav.six .tab-item{font-size:15px}
+:root[data-theme="caderno"] .bottom-nav.six .tab-item span{padding:1px 3px}

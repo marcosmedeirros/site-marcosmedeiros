@@ -27,7 +27,7 @@ try {
         setcookie(session_name(),'',cv_cookie(1));
         cv_json(['ok'=>true]);
     }
-    if ($action === 'bootstrap') cv_json(['ok'=>true,'data'=>['user'=>$user,'today'=>date('Y-m-d'),'records'=>cv_list($uid),'settings'=>cv_settings_safe(cv_settings($uid)),'csrf'=>$_SESSION['csrf'],'mcp_url'=>cv_resource(),'score'=>cv_score($uid),'wallet'=>cv_wallet($uid)]]);
+    if ($action === 'bootstrap') cv_json(['ok'=>true,'data'=>['user'=>$user,'today'=>date('Y-m-d'),'records'=>cv_list($uid),'settings'=>cv_settings_safe(cv_settings($uid))+['stats_from'=>cv_stats_from($uid)],'csrf'=>$_SESSION['csrf'],'mcp_url'=>cv_resource(),'score'=>cv_score($uid),'wallet'=>cv_wallet($uid)]]);
     if ($action === 'list') cv_json(['ok'=>true,'data'=>cv_list($uid,$input)]);
     if ($action === 'score') cv_json(['ok'=>true,'data'=>cv_score($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null)]);
     if ($action === 'goals') cv_json(['ok'=>true,'data'=>cv_goals($uid,is_string($_GET['year'] ?? null) ? $_GET['year'] : date('Y'))]);
@@ -39,7 +39,7 @@ try {
     elseif ($action === 'statement_import' && $post) $data = cv_statement_import($uid, $input['rows'] ?? []);
     elseif ($action === 'reschedule' && $post) $data = cv_reschedule($uid,$input);
     elseif ($action === 'redeem' && $post) $data = cv_redeem($uid,$input);
-    elseif ($action === 'season' && $post) { $data = cv_settings($uid); $data['season_start'] = cv_day($input['season_start'] ?? ''); cv_save_settings($uid,$data); $data = ['season_start'=>$data['season_start']]; }
+    elseif ($action === 'season' && $post) { $data = cv_settings($uid); foreach (['season_start','stats_from'] as $k) if (($input[$k] ?? '') !== '') $data[$k] = cv_day($input[$k]); cv_save_settings($uid,$data); $data = ['season_start'=>$data['season_start'] ?? CV_SEASON_START,'stats_from'=>cv_stats_from($uid)]; }
     elseif ($action === 'chat_send' && $post) { cv_limit('chat:' . $uid, 40, 600); $data = cv_chat_send($uid, (string)($input['text'] ?? ''), fn() => cv_attach_incoming($uid)); }
     elseif ($action === 'chat_file') {
         $row = cv_attach_row($uid, $_GET['id'] ?? '');
