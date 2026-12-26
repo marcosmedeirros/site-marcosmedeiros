@@ -741,7 +741,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     await salva({routines:[],favorites:[],targets:{protein_g:0,water_ml:0},menu:{[hoje]:{almoco:'',jantar:''}},dishes:{'Frango com arroz':''}});
   });
   await t.test('wallet, rewards, memory, junk days and net worth',async()=>{
-    assert.equal((await get('wallet')).season_start,'2027-01-01','the season starts with 2027');
+    assert.equal((await get('wallet')).season_start,'2026-12-29','the season starts with the fresh start');
     assert.equal((await api('season',{season_start:'2026-11-09'})).status,200);
     let habit=(await(await api('save',{kind:'habit',title:'Água',day:'2026-11-09',details:{recurrence:'daily',weight:'pesado'}})).json()).data;
     for(const day of ['2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13','2026-11-14','2026-11-15'])habit=(await(await api('mark',{id:habit.id,revision:habit.revision,day,done:true})).json()).data;
@@ -771,7 +771,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal((await api('save',{kind:'snapshot',title:'P',day:'2026-12-16',details:{accounts:[{name:'X',type:'cripto',amount_cents:1}]}})).status,400);
     const nw=await get('networth');
     assert.deepEqual([nw.latest.cash_cents,nw.latest.invested_cents,nw.latest.total_cents],[335000,1200000,1535000]);
-    await api('season',{season_start:'2027-01-01'});
+    await api('season',{season_start:'2026-12-29'});
     await archiveAll([habit,pizza,fact,meal,snap]);
   });  await t.test('the game layer: a 60-day challenge counts kept days, goals have milestones and a pace',async()=>{
     let water=(await(await api('save',{kind:'habit',title:'Água 2L',day:'2026-11-01',details:{recurrence:'daily',area:'corpo'}})).json()).data;

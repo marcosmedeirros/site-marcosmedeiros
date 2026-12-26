@@ -11,7 +11,7 @@ const CV_STREAK_LOOKBACK = 730;
 // Bater a meta da semana rende um bônus fixo na carteira.
 const CV_WEEK_BONUS = 100;
 // A carteira conta a partir do início da temporada (Ajustes pode mudar).
-const CV_SEASON_START = '2027-01-01';
+const CV_SEASON_START = '2026-12-29';
 // Os resumos (padrões, mapas, áreas, ritmo) só olham do começo para cá: o que veio antes não pesa.
 const CV_STATS_FROM = '2026-12-29';
 function cv_stats_from(string $user): string { return cv_settings($user)['stats_from'] ?? CV_STATS_FROM; }
