@@ -1256,3 +1256,11 @@ a.primary,a.secondary{text-decoration:none}
 .cockpit-core .week-card :is(.chip,.secondary,.primary,.text-button){max-width:100%;white-space:normal;text-align:left;height:auto;min-height:44px}
 .week-card{margin-top:14px}
 .cockpit-right .journal-card{margin-top:14px}
+
+/* O que está de folga ou mudou de dia: apagado, com o ok (ou o ícone de voltar) à direita. */
+.away-line{opacity:.62;transition:opacity var(--fast)}
+.away-line:hover,.away-line:focus-within{opacity:1}
+.away-line>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.away-line .icon-button{width:36px;height:36px;flex-basis:36px}
+.away-line .icon-button svg{width:16px;height:16px}
+@container (min-width:700px){.col .away-line{display:flex;align-items:center;gap:4px;padding:3px 0 3px 6px;min-height:40px}}

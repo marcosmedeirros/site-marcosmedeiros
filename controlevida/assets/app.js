@@ -271,7 +271,11 @@ const deadline = day => { const n=between(S.today,day); return n===0?'é hoje':n
 const dayEntries = day => [...records('event').filter(r=>r.day===day),...records('task').filter(r=>onBoardDay(r,day)),...records('workout').filter(r=>onBoardDay(r,day))].sort(byTime);
 // O que saiu deste dia por uma troca: fica o rastro, com desfazer.
 const movedAway = day => [...records('task'),...records('workout'),...records('habit')].filter(r=>day in (r.details.moves||{}));
-const awayLine = (r,day) => `<div class="away-line"><span>${esc(r.title)}<small>${r.details.moves[day]?`mudou para ${days[weekday(r.details.moves[day])-1].toLowerCase()}`:'folga'}</small></span><button type="button" class="text-button" data-unmove="${r.id}" data-from="${day}">Desfazer</button></div>`;
+// O que saiu do dia fica apagado. Folga que já chegou ganha um ok: quem fez mesmo assim marca, e o dia volta a contar.
+// Folga de férias ou de dia mínimo não tem desfazer aqui (isso é em Ajustes ou no aviso do Hoje); a que foi posta à mão tem um ícone discreto.
+const awayLine = (r,day) => { const to=r.details.moves[day], auto=!to&&[...(r.details.vacation_days||[]),...(r.details.minimal_days||[])].includes(day);
+  const tool=!to&&day<=S.today?`<button type="button" class="tick small" data-rest-done="${r.id}" data-from="${day}" aria-label="Fiz ${esc(r.title)} mesmo de folga" title="Fiz mesmo assim"><span>${icon('check')}</span></button>`:auto?'':iconButton('undo-2',to?'Voltar para este dia':'Tirar a folga',`data-unmove="${r.id}" data-from="${day}"`);
+  return `<div class="away-line"><span>${esc(r.title)}<small>${to?`mudou para ${days[weekday(to)-1].toLowerCase()}`:'folga'}</small></span>${tool}</div>`; };
 const dots = day => `<span class="dots">${dayEntries(day).slice(0,4).map(r=>`<i class="${r.kind==='event'?'is-event':''} ${done(r,day)?'lit':''}"></i>`).join('')}</span>`;
 const agendaTabs = () => tabs('agenda-tab',S.agendaTab,[['semana','Semana'],['mes','Mês']]);
 const looseTray = () => { const list=loose(); return `<section class="group tray" data-drop=""><header class="group-head"><h2>Sem dia</h2><span>${list.length||''}</span></header>${list.map(r=>`<article class="row" data-row="${r.id}" data-day="${S.today}"><div class="row-in">${wide.matches?`<button type="button" class="grip" data-grip="${r.id}" data-from="${r.day}" aria-label="Arrastar ${esc(r.title)} para um dia">${icon('grip-vertical')}</button>`:''}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${esc(areas[r.details.area]||'Pessoal')}</small></button><button type="button" class="chip" data-move="${r.id}" data-from="${r.day}">Encaixar</button></div></article>`).join('')||'<p class="muted tray-empty">Tudo tem um dia. Bom sinal.</p>'}</section>`; };
@@ -1598,6 +1602,7 @@ const actions = {
   moveTo:b=>moveDay(b.dataset.moveId,b.dataset.from,b.dataset.moveTo),
   move:b=>moveSheet(b.dataset.move,b.dataset.from),
   unmove:b=>unmove(b.dataset.unmove,b.dataset.from),
+  restDone:async b=>{const id=b.dataset.restDone,day=b.dataset.from,r=find(id);swap(await api('reschedule',{id,revision:r.revision,from:day,undo:true}));await mark(id,day);},
   junk:async b=>{const r=find(b.dataset.junk);await patch(r,{junk:!r.details.junk});render();},
   todo:async b=>{const r=find(b.dataset.todo),lines=r.details.notes.split('\n'),i=Number(b.dataset.line);lines[i]=lines[i].replace(/\[( |x)\]/i,(_,c)=>c===' '?'[x]':'[ ]');b.classList.toggle('on');await patch(r,{notes:lines.join('\n')});render();},
   stone:toggleStone,
