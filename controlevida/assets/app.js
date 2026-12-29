@@ -192,7 +192,7 @@ function weekStrip(day) {
 }
 function weekState(day) {
   const w=weekTotals(day), left=w.target-w.earned;
-  if(!w.possible)return '';
+  if(!w.possible||onVacation(day))return '';
   if(left<=0)return pill(seasonOn()?`Semana batida, +${WEEK_BONUS}`:'Semana batida','green','trophy');
   if(left<=w.target*.15)return pill(`Só mais ${left} pontos`,'volt','zap');
   return pill(`Faltam ${left} para a meta da semana`,'');
@@ -226,7 +226,7 @@ function welcome() {
 }
 function returnCard() {
   const away=S.score?.days_away||0;
-  if(away<3||S.day!==S.today||weekTotals(S.today).days.find(d=>d.day===S.today).earned)return '';
+  if(away<3||onVacation()||S.day!==S.today||weekTotals(S.today).days.find(d=>d.day===S.today).earned)return '';
   const best=bestStreak(), g=todayGroups(S.today), first=[...g.morning,...g.middle,...g.work].find(r=>!closed(r,S.today));
   return `<section class="comeback"><h2>Bom te ver de volta.</h2><p>Semana nova, conta nova. Nada ficou acumulado.</p>${best?.best>2?`<p class="comeback-best">${icon('flame')}Sua melhor marca continua de pé: <b>${best.best} dias</b> de ${esc(best.title)}.</p>`:''}${first?`<button type="button" class="primary" data-check="${first.id}" data-day="${S.today}">${icon('zap')}Começar por ${esc(first.title)}</button>`:''}</section>`;
 }
@@ -252,8 +252,9 @@ function todayView() {
   const shortcuts=`<nav class="shortcuts" aria-label="Atalhos">${cuts.map(([attr,name,label,sub])=>`<button type="button" class="shortcut" ${attr}>${icon(name)}<span><b>${label}</b><small>${esc(sub)}</small></span></button>`).join('')}</nav>`;
   const center=`${vacationBanner()}${minimalOn()?minimalLine(day):''}${back}<div class="hero">${core(day)}<div class="hero-side">${weekStrip(day)}<div class="week-state">${weekState(day)}</div></div></div>`;
   const diary=journalCard(day);
+  const quiet=dayItems(day).length<=3;
   return wide.matches
-    ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}</div><div class="cockpit-core">${center}${focusGoal()}${next}${weekCard()}${diary}</div><div class="cockpit-right">${againG}${lists.habits}${shortcuts}</div></div>`
+    ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}</div><div class="cockpit-core">${center}${focusGoal()}${quiet?'':next}${weekCard()}${quiet?'':diary}</div><div class="cockpit-right">${againG}${lists.habits}${quiet?next+diary:''}${shortcuts}</div></div>`
     : `${head(title,shortDate(day),add)}${center}${talk()}${againG}${lists.work}${lists.habits}${next}${weekCard()}${diary}${shortcuts}`;
 }
 // A partir de novembro, as metas do ano já são as do ano que vem.
@@ -589,6 +590,7 @@ function weekCard() {
   const wd=weekday(S.today); if(S.day!==S.today||(wd!==7&&wd!==1))return '';
   const day=wd===7?S.today:shift(S.today,-1), key=weekStart(day); if(localStorage.getItem('cv-week-seen')===key)return '';
   const x=weekReport(day), hit=x.w.target&&x.w.earned>=x.w.target;
+  if(!x.w.target)return '';
   const lines=[`<li>${icon('target')}<span><b>${num(x.w.earned)}</b> de ${num(x.w.target)} pontos${hit?', semana batida':''}</span></li>`,
     x.full?`<li>${icon('calendar-check')}<span>${plural(x.full,'dia fechado','dias fechados')} por completo</span></li>`:'',
     x.best?`<li>${icon('flame')}<span>Mais firme: <b>${esc(x.best.r.title)}</b>, ${x.best.ok} de ${x.best.due}</span></li>`:'',

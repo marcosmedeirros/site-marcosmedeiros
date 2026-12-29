@@ -1255,3 +1255,4 @@ a.primary,a.secondary{text-decoration:none}
 .cockpit-core .week-card .week-lines{grid-template-columns:minmax(0,1fr)}
 .cockpit-core .week-card :is(.chip,.secondary,.primary,.text-button){max-width:100%;white-space:normal;text-align:left;height:auto;min-height:44px}
 .week-card{margin-top:14px}
+.cockpit-right .journal-card{margin-top:14px}
