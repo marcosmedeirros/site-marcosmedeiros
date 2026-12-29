@@ -3,11 +3,11 @@
 (function () {
   var T = window.CV_THEMES = {
     padrao: ['Padrão', 'Preto, com brilho', '#000000', false, true],
-    suico: ['Suíço', 'Claro, grade e fios', '#f3f4f2', true, true],
+    suico: ['Suíço', 'Escuro, grade e fios', '#0e0f0e', false, true],
     placar: ['Placar', 'Números gigantes', '#0e0f13', false, true],
-    bento: ['Bento', 'Blocos coloridos', '#eeedf3', true, true],
+    bento: ['Bento', 'Blocos coloridos', '#121118', false, true],
     gamer: ['Gamer', 'HUD e missões', '#0c0719', false, true],
-    minimalista: ['Minimalista', 'Só o essencial', '#fcfcfb', true, true],
+    minimalista: ['Minimalista', 'Só o essencial', '#0d0d0c', false, true],
     caderno: ['Caderno', 'Feito à mão', '#fbfbf7', true, true],
     creme: ['Creme', 'Preto e creme', '#0b0a09', false, true]
   };

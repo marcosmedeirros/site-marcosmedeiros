@@ -95,3 +95,13 @@ Ficou de fora do chat: importar extrato do Nubank (arquivo CSV), ligar lembretes
 - **Corridas** (Fit → Treino → Corridas): registro rápido com dia, km e tempo (`run_log`, guarda `duration_s`), lista com ritmo por km, maior corrida, melhor ritmo e km do mês e do ano. As do Strava entram na mesma lista.
 - **Busca** (lupa em Hoje, Ctrl+K ou tecla B): procura em tarefas, hábitos, agenda, treinos, refeições, notas, metas, dinheiro, livros, diário, guarda-roupa, lista de compras e nas conversas com o assistente (`chat_search`).
 - Ferramentas novas do chat: `livros`, `diario`, `dia_minimo`, `registrar_corrida`. Blocos novos do Painel: Livros, Diário e Corridas.
+
+## Só o Caderno é claro
+
+A pedido do dono, Suíço, Bento e Minimalista passaram a ser escuros; o Caderno é o único tema claro. As cores da tabela lá de cima para esses três são as da primeira versão (clara) e ficaram como registro. As atuais estão no bloco de variáveis de cada tema em `assets/themes.css`:
+
+- **Suíço:** fundo `#0e0f0e`, tinta `#f3f4f2`, acento `#7d92ff`. Mesma grade e mesmos fios; o que era "branco sobre preto" virou "fundo sobre a tinta".
+- **Bento:** fundo `#121118`, superfícies `#1d1c26`, acento amarelo `#ffd35c`. Os blocos pastel continuam claros por dentro (uma regra devolve a paleta escura-sobre-cor dentro deles); a seleção, que era um bloco preto, virou bloco amarelo.
+- **Minimalista:** fundo `#0d0d0c`, tinta `#ededea`, sem cor.
+
+A base "sem brilho" (antes só `data-light`) agora vale também para esses três pelo nome do tema.
