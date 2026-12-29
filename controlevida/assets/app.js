@@ -270,7 +270,8 @@ const deadline = day => { const n=between(S.today,day); return n===0?'é hoje':n
 /* ---- Agenda ---- */
 const dayEntries = day => [...records('event').filter(r=>r.day===day),...records('task').filter(r=>onBoardDay(r,day)),...records('workout').filter(r=>onBoardDay(r,day))].sort(byTime);
 // O que saiu deste dia por uma troca: fica o rastro, com desfazer.
-const movedAway = day => [...records('task'),...records('workout'),...records('habit')].filter(r=>day in (r.details.moves||{}));
+// Só o que mora na agenda: tarefas e treinos. Hábito de folga não aparece aqui; hábito tem a tela dele.
+const movedAway = day => [...records('task'),...records('workout')].filter(r=>day in (r.details.moves||{}));
 // O que saiu do dia fica apagado. Folga que já chegou ganha um ok: quem fez mesmo assim marca, e o dia volta a contar.
 // Folga de férias ou de dia mínimo não tem desfazer aqui (isso é em Ajustes ou no aviso do Hoje); a que foi posta à mão tem um ícone discreto.
 const awayLine = (r,day) => { const to=r.details.moves[day], auto=!to&&[...(r.details.vacation_days||[]),...(r.details.minimal_days||[])].includes(day);
