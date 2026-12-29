@@ -237,7 +237,9 @@ function todayView() {
   const againG=again.length?`<div class="again">${group('Não falhe duas vezes',again,day)}<p class="muted small">Ficou para trás da última vez. Hoje vale em dobro.</p></div>`:'';
   const back=returnCard(), open=g.morning.filter(r=>!closed(r,day)), free=loose(), events=upcoming();
   const morning=group('Manhã',g.morning,day,`${open.length>1?`<button type="button" class="chip" data-routine="${day}">${icon('zap')}Fiz tudo</button>`:''}${iconButton('sliders-horizontal','Escolher a rotina da manhã','data-routine-edit')}`);
-  const lists={habits:`${morning}${group('Durante o dia',g.middle,day)}${group('Noite',g.night,day)}`,work:group('Tarefas e treino',g.work,day)||(day===S.today?`<section class="group"><header class="group-head"><h2>Tarefas e treino</h2></header>${empty('Nada marcado para este dia.','task',`data-day="${day}"`)}</section>`:'')};
+  // Hábitos de folga neste dia (férias, dia mínimo ou folga posta à mão): apagados, com um ok para quem fez mesmo assim.
+  const resting=inOrder(records('habit')).filter(r=>r.details.moves?.[day]===''), restG=resting.length?`<section class="group rest-group"><header class="group-head"><h2>De folga</h2><span>${resting.length}</span></header><div class="rest-list">${resting.map(r=>awayLine(r,day)).join('')}</div></section>`:'';
+  const lists={habits:`${morning}${group('Durante o dia',g.middle,day)}${group('Noite',g.night,day)}${restG}`,work:group('Tarefas e treino',g.work,day)||(day===S.today?`<section class="group"><header class="group-head"><h2>Tarefas e treino</h2></header>${empty('Nada marcado para este dia.','task',`data-day="${day}"`)}</section>`:'')};
   const next=events.length?`<section class="group"><header class="group-head"><h2>Próximos</h2></header>${events.map(eventLine).join('')}</section>`:'';
   const title=day===S.today?'Hoje':day===shift(S.today,-1)?'Ontem':dayNames[weekday(day)-1];
   const add=`${iconButton('search','Buscar em tudo','data-search')}${iconButton('layout-dashboard','Painel: tudo numa tela','data-view="painel"')}${iconButton('plus','Novo registro','data-quick')}`;
