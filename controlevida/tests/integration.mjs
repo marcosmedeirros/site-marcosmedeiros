@@ -840,6 +840,112 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     await archiveAll([h,nota]);
     await json(await api('season',{stats_from:'2026-12-29',season_start:'2026-12-29'}));
   });
+  await t.test('books with their PDF, the one-line journal, the minimal day, runs and the chat search',async()=>{
+    const today=(await get('bootstrap')).today, d=n=>new Date(Date.parse(today+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+    const json=async res=>{assert.equal(res.status,200);return (await res.json()).data;};
+    const token=csrf;
+    await json(await api('season',{stats_from:d(-10),season_start:d(-10)}));
+
+    // Livros: a estante, o PDF guardado fora do site e a página onde parou.
+    let book=await json(await api('save',{kind:'book',title:'O Hobbit',day:'',details:{author:'Tolkien',pages:100}}));
+    assert.deepEqual([book.details.status,book.details.page,book.day],['quero',0,''],'a new book waits on the shelf');
+    const envia=(bytes,name,type,id=book.id,tk=token)=>{const form=new FormData();form.append('id',id);form.append('pdf',new Blob([bytes],{type}),name);return request(`${base}/books.php?action=upload`,{method:'POST',headers:{'X-CSRF-Token':tk},body:form});};
+    const pdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+    assert.equal((await envia(pdf,'livro.pdf','application/pdf',book.id,'errado')).status,403,'the upload needs the form token');
+    assert.equal((await envia(Buffer.from('<html><script>alert(1)</script></html>'),'livro.pdf','application/pdf')).status,400,'only a real PDF gets in');
+    assert.equal((await envia(pdf,'livro.pdf','application/pdf','naoexiste')).status,404);
+    book=await json(await envia(pdf,'O Hobbit.pdf','application/pdf'));
+    assert.deepEqual(book.details.file,{name:'O Hobbit.pdf',size:pdf.length});
+    let res=await request(`${base}/books.php?action=file&id=${book.id}`);
+    assert.equal(res.status,200);assert.equal(res.headers.get('content-type'),'application/pdf');assert.equal(res.headers.get('x-content-type-options'),'nosniff');
+    assert.ok(Buffer.from(await res.arrayBuffer()).equals(pdf),'the owner gets the file back, byte for byte');
+    assert.equal((await fetch(`${base}/books.php?action=file&id=${book.id}`)).status,401,'and nobody else does');
+    assert.ok((await json(await request(`${base}/books.php?action=info`))).max_bytes>0);
+    // Editar o livro pelo formulário não perde o PDF nem as páginas lidas.
+    book=await json(await api('save',{id:book.id,revision:book.revision,kind:'book',title:'O Hobbit',day:'',details:{author:'J. R. R. Tolkien',pages:100,status:'quero'}}));
+    assert.equal(book.details.file.name,'O Hobbit.pdf');
+
+    // Guardar a página soma no dia, abre o livro e marca o hábito de leitura escolhido.
+    let ler=await json(await api('save',{kind:'habit',title:'Leitura',day:d(-3),details:{recurrence:'daily'}}));
+    assert.equal((await api('prefs',{read_habit:book.id})).status,400,'the reading habit has to be a habit');
+    assert.equal((await json(await api('prefs',{read_habit:ler.id}))).read_habit,ler.id);
+    let meta=await json(await api('save',{kind:'goal',title:'Ler 6 livros',day:today,details:{scope:'ano',target:6,unit:'livros'}}));
+    let p=await json(await api('book_progress',{id:book.id,page:40}));
+    assert.deepEqual([p.read,p.finished,p.record.details.status,p.record.details.page,p.record.details.log[today],p.record.details.started],[40,false,'lendo',40,40,today]);
+    assert.ok(p.score&&p.wallet,'the screen gets the new score with it');
+    ler=(await get('bootstrap')).records.find(r=>r.id===ler.id);
+    assert.ok(ler.details.completed_dates.includes(today),'logging pages ticks the reading habit');
+    assert.equal((await api('book_progress',{id:book.id,page:50,day:d(1)})).status,400,'no reading in the future');
+    p=await json(await api('book_progress',{id:book.id,page:400}));
+    assert.deepEqual([p.read,p.finished,p.record.details.status,p.record.details.page,p.record.details.finished,p.record.details.log[today]],[60,true,'lido',100,today,100],'the last page closes the book');
+    meta=(await get('bootstrap')).records.find(r=>r.id===meta.id);
+    assert.equal(meta.details.count,1,'a goal counted in books moves by itself');
+    let mes=await get(`month&month=${today.slice(0,7)}`);
+    assert.deepEqual(mes.books,{finished:1,pages:100});
+    book=await json(await request(`${base}/books.php?action=remove`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify({id:book.id})}));
+    assert.equal(book.details.file,undefined);
+    assert.equal((await request(`${base}/books.php?action=file&id=${book.id}`)).status,404,'a removed PDF is gone');
+    await api('prefs',{read_habit:''});
+
+    // Diário: uma linha e uma nota por dia; mandar só uma parte mantém a outra.
+    let j=(await json(await api('journal',{text:'Dia puxado, mas corri',rating:4}))).record;
+    assert.deepEqual([j.kind,j.day,j.title,j.details.rating],['journal',today,'Dia puxado, mas corri',4]);
+    j=(await json(await api('journal',{rating:5}))).record;
+    assert.deepEqual([j.title,j.details.rating],['Dia puxado, mas corri',5]);
+    j=(await json(await api('journal',{text:'Outra frase'}))).record;
+    assert.deepEqual([j.title,j.details.rating],['Outra frase',5]);
+    await json(await api('journal',{day:d(-1),rating:2}));
+    assert.equal((await get('bootstrap')).records.filter(r=>r.kind==='journal').length,2,'one entry a day');
+    assert.equal((await api('journal',{day:d(1),text:'Amanhã'})).status,400);
+    assert.equal((await api('journal',{day:d(-2)})).status,400,'an empty day is not an entry');
+    mes=await get(`month&month=${today.slice(0,7)}`);
+    if(d(-1).slice(0,7)===today.slice(0,7))assert.deepEqual(mes.journal,{count:2,rated:2,avg:3.5});
+    assert.equal((await json(await api('journal',{day:d(-1),remove:true}))).record,null);
+    assert.equal((await get('bootstrap')).records.filter(r=>r.kind==='journal').length,1);
+
+    // Dia mínimo: só os essenciais continuam valendo hoje; o resto ganha folga e volta ao desfazer.
+    let agua=await json(await api('save',{kind:'habit',title:'Água mínima',day:d(-3),details:{recurrence:'daily'}}));
+    let alongar=await json(await api('save',{kind:'habit',title:'Alongar',day:d(-3),details:{recurrence:'daily',weight:'pesado'}}));
+    const avulsa=await json(await api('save',{kind:'task',title:'Avulsa',day:today,details:{}}));
+    const antes=(await get('score')).today;
+    assert.equal((await api('minimal',{on:true})).status,400,'essentials come first');
+    assert.equal((await api('minimal',{ids:[avulsa.id]})).status,400,'an essential is something that repeats');
+    assert.equal((await api('minimal',{ids:[agua.id,alongar.id,ler.id,avulsa.id]})).status,400,'three at most');
+    let m=await json(await api('minimal',{ids:[agua.id]}));
+    assert.deepEqual([m.ids,m.today,m.week_used,m.week_max],[[agua.id],false,0,2]);
+    assert.equal((await api('minimal',{on:true,day:d(-1)})).status,400,'only for today');
+    m=await json(await api('minimal',{on:true}));
+    assert.deepEqual([m.today,m.week_used],[true,1]);
+    let boot=await get('bootstrap');
+    assert.equal(boot.records.find(r=>r.id===alongar.id).details.moves[today],'','what is not essential rests today');
+    assert.equal(boot.records.find(r=>r.id===agua.id).details.moves,undefined,'the essential stays');
+    assert.equal(boot.records.find(r=>r.id===ler.id).details.moves,undefined,'and so does what was already done');
+    assert.deepEqual(boot.settings.minimal.days,[today]);
+    assert.ok((await get('score')).today.possible<=antes.possible-20,'the day asks for less');
+    assert.equal((await get('score')).today.earned,antes.earned,'and keeps what was earned');
+    assert.equal((await get('brief')).minimal_day,true);
+    m=await json(await api('minimal',{on:true}));
+    assert.equal(m.week_used,1,'asking twice does not spend two');
+    m=await json(await api('minimal',{on:false}));
+    assert.deepEqual([m.today,m.week_used],[false,0]);
+    boot=await get('bootstrap');
+    assert.equal(boot.records.find(r=>r.id===alongar.id).details.moves,undefined);
+    assert.equal(boot.records.find(r=>r.id===alongar.id).details.minimal_days,undefined);
+    assert.equal((await get('score')).today.possible,antes.possible,'undoing brings the day back');
+    await json(await api('minimal',{ids:[]}));
+
+    // Corrida feita: distância e tempo exato, já concluída.
+    const run=await json(await api('run_log',{km:5.2,seconds:1710}));
+    assert.deepEqual([run.kind,run.day,run.status,run.details.activity,run.details.distance_m,run.details.duration_s,run.details.duration_min],['workout',today,'done','corrida',5200,1710,29]);
+    assert.equal((await api('run_log',{km:5,seconds:1500,day:d(1)})).status,400);
+    assert.equal((await api('run_log',{km:0})).status,400);
+
+    assert.ok(Array.isArray(await get('chat_search&q=zzzz')),'the search box also looks through the conversations');
+
+    boot=await get('bootstrap');
+    await archiveAll(boot.records.filter(r=>['book','journal'].includes(r.kind)||[ler.id,meta.id,agua.id,alongar.id,avulsa.id,run.id].includes(r.id)));
+    await json(await api('season',{stats_from:'2026-12-29',season_start:'2026-12-29'}));
+  });
   await t.test('the game layer: a 60-day challenge counts kept days, goals have milestones and a pace',async()=>{
     let water=(await(await api('save',{kind:'habit',title:'Água 2L',day:'2026-11-01',details:{recurrence:'daily',area:'corpo'}})).json()).data;
     let read=(await(await api('save',{kind:'habit',title:'Ler',day:'2026-11-01',details:{recurrence:'daily',area:'mente'}})).json()).data;
@@ -991,6 +1097,16 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.ok(evolucao.some(f=>f.day==='2026-10-10'),'the progress photo is where the screen looks for it');
     boot=await get('bootstrap');
     assert.deepEqual([boot.settings.fit.targets.protein_g,boot.settings.fit.routines[0].name,boot.settings.budgets.Lazer,boot.settings.modules_off,boot.settings.categories,boot.settings.vacation.from],[150,'Ficha A',30000,['dinheiro'],['Casa','Lazer'],'2027-02-01']);
+    r1=await rode([['livros',{acao:'salvar',title:'Duna',author:'Herbert',pages:50}],['livros',{acao:'listar'}],['diario',{acao:'registrar',text:'Li um pouco',rating:4}],['diario',{acao:'listar'}],['dia_minimo',{}],['registrar_corrida',{km:3,seconds:1200}]]);
+    assert.deepEqual([r1.out[0].book.title,r1.out[0].book.status,r1.out[0].book.has_pdf],['Duna','quero',false]);
+    assert.ok(r1.out[1].books.some(b=>b.title==='Duna'));
+    assert.deepEqual([r1.out[2].text,r1.out[2].rating],['Li um pouco',4]);
+    assert.equal(r1.out[3].entries[0].text,'Li um pouco');
+    assert.deepEqual([r1.out[4].today,r1.out[4].week_max],[false,2]);
+    assert.deepEqual([r1.out[5].km,r1.out[5].seconds],[3,1200]);
+    r1=await rode([['livros',{acao:'progresso',id:r1.out[0].book.id,page:50}],['diario',{acao:'registrar',day:r1.out[2].day,rating:0,text:''}]]);
+    assert.deepEqual([r1.out[0].pages_read,r1.out[0].finished,r1.out[0].book.status],[50,true,'lido']);
+    assert.ok(r1.out[1].error,'an empty journal entry is refused');
     r1=await rode([['lista_de_compras',{add:['Café','Leite']}],['lista_de_compras',{check:['café']}],['lista_de_compras',{}],['retrospectiva_do_mes',{month:'2026-10'}]]);
     assert.deepEqual(r1.out[2].items.map(x=>[x.text,x.done]),[['Café',true],['Leite',false]]);
     assert.equal(r1.out[3].month,'2026-10');

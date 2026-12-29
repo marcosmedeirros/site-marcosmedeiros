@@ -6,6 +6,7 @@ require_once __DIR__ . '/server/chat.php';
 require_once __DIR__ . '/server/push.php';
 require_once __DIR__ . '/server/extras.php';
 require_once __DIR__ . '/server/fit.php';
+require_once __DIR__ . '/server/life.php';
 cv_headers();
 try {
     cv_session();
@@ -73,6 +74,11 @@ try {
     elseif ($action === 'shopping' && $post) $data = cv_shopping($uid, $input);
     elseif ($action === 'focus' && $post) $data = ['record' => cv_focus($uid, $input), 'score' => cv_score($uid), 'wallet' => cv_wallet($uid)];
     elseif ($action === 'month') $data = cv_month_review($uid, is_string($_GET['month'] ?? null) ? $_GET['month'] : '');
+    elseif ($action === 'journal' && $post) $data = ['record' => cv_journal($uid, $input)];
+    elseif ($action === 'minimal' && $post) $data = cv_minimal($uid, $input);
+    elseif ($action === 'book_progress' && $post) $data = cv_book_progress($uid, $input) + ['score' => cv_score($uid), 'wallet' => cv_wallet($uid)];
+    elseif ($action === 'run_log' && $post) $data = cv_run_log($uid, $input);
+    elseif ($action === 'chat_search') $data = cv_chat_search($uid, cv_text($_GET['q'] ?? '', 100));
     elseif ($action === 'meal_photo' && $post) { cv_limit('photo:' . $uid, 30, 3600); $data = cv_meal_photo($uid, $input); }
     elseif ($action === 'budgets' && $post) $data = cv_budgets($uid, $input);
     elseif ($action === 'push_key') $data = ['key' => cv_push_keys($uid)['public']];

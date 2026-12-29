@@ -360,6 +360,7 @@ function cv_month_review(string $user, string $month): array {
         if ($top > 1 && (!$streak || $top > $streak['days'])) $streak = ['title' => $r['title'], 'days' => $top];
     }
     $trained = []; $km = 0; $minutes = 0; $tasks = 0; $focus = 0; $weights = []; $income = 0; $expense = 0;
+    $booksDone = 0; $pagesRead = 0; $notes = []; $rated = [];
     foreach ($all as $r) {
         $d = $r['details'];
         foreach ($d['focus'] ?? [] as $fd => $m) if ($in((string)$fd)) $focus += (int)$m;
@@ -369,6 +370,8 @@ function cv_month_review(string $user, string $month): array {
         }
         elseif ($r['kind'] === 'session' && $in($r['day'])) { $trained[$r['day']] = true; }
         elseif ($r['kind'] === 'task' && ($d['recurrence'] ?? 'once') === 'once' && $r['status'] === 'done' && $in($d['completed_at'] ?? $r['day'])) $tasks++;
+        elseif ($r['kind'] === 'book') { if (($d['status'] ?? '') === 'lido' && $in($d['finished'] ?? '')) $booksDone++; foreach ($d['log'] ?? [] as $ld => $n) if ($in((string)$ld)) $pagesRead += (int)$n; }
+        elseif ($r['kind'] === 'journal' && $in($r['day'])) { $notes[] = $r; if (($d['rating'] ?? 0) > 0) $rated[] = (int)$d['rating']; }
         elseif ($r['kind'] === 'measure' && $in($r['day']) && isset($d['weight_kg'])) $weights[$r['day']] = $d['weight_kg'];
         elseif ($r['kind'] === 'transaction' && substr($r['day'], 0, 7) === $month) { if ($d['direction'] === 'income') $income += $d['amount_cents']; else $expense += $d['amount_cents']; }
     }
@@ -382,5 +385,7 @@ function cv_month_review(string $user, string $month): array {
         'clean_days' => max(0, count($days) - $junk), 'junk_days' => $junk,
         'weight' => $weights ? ['first' => reset($weights), 'last' => end($weights)] : null,
         'money' => ['income_cents' => $income, 'expense_cents' => $expense],
+        'books' => ['finished' => $booksDone, 'pages' => $pagesRead],
+        'journal' => ['count' => count($notes), 'rated' => count($rated), 'avg' => $rated ? round(array_sum($rated) / count($rated), 1) : null],
         'photos' => $photos ? ['first' => $photos[0]['id'], 'last' => end($photos)['id'], 'count' => count($photos)] : null];
 }

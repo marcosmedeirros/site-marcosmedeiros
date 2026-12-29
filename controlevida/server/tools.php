@@ -97,7 +97,7 @@ function cv_brief(string $user, ?string $day = null): array {
     $score = cv_score($user,$day); unset($score['days']);
     $wallet = cv_wallet($user,$day); unset($wallet['history']);
     usort($events, fn($a,$b) => strcmp(($a['day'] ?? '').($a['time'] ?? ''), ($b['day'] ?? '').($b['time'] ?? '')));
-    return ['day'=>$day,'weekday'=>(int)date('N',strtotime($day)),'memory'=>$memory,'due'=>$due,'events_next_7_days'=>$events,'meals'=>$meals,'goals'=>$goals,'score'=>$score,'wallet'=>$wallet,'rewards'=>$rewards,'finance_month'=>cv_summary($user,substr($day,0,7))];
+    return ['day'=>$day,'weekday'=>(int)date('N',strtotime($day)),'memory'=>$memory,'due'=>$due,'events_next_7_days'=>$events,'meals'=>$meals,'goals'=>$goals,'score'=>$score,'wallet'=>$wallet,'rewards'=>$rewards,'finance_month'=>cv_summary($user,substr($day,0,7)),'minimal_day'=>in_array($day,cv_settings($user)['minimal']['days'] ?? [],true),'journal'=>array_values(array_map(fn($r)=>['text'=>$r['title'] === '-' ? '' : $r['title'],'rating'=>$r['details']['rating'] ?? 0],array_filter($all ?? cv_list($user,['kind'=>'journal','from'=>$day,'to'=>$day]),fn($r)=>$r['kind'] === 'journal' && $r['day'] === $day)))];
 }
 
 // Conversas do chat do app. The table is created on first use so an existing install needs no step.

@@ -1179,3 +1179,63 @@ body.focusing main{padding-bottom:calc(var(--tabbar) + 110px)}
 @media (min-width:700px){.panel{display:block;columns:2;column-gap:12px}.panel-card{break-inside:avoid;margin-bottom:12px}}
 @media (min-width:1180px){.panel{columns:3}}
 @media (min-width:900px){.focus-bar{left:96px;right:auto}}
+
+/* ---- Livros ---- */
+.book{display:flex;align-items:center;gap:14px;width:100%;min-height:62px;padding:10px 14px 10px 16px;margin-bottom:7px;border-radius:var(--r);background:var(--surface);text-align:left}
+.panel-card .book{background:var(--surface-2)}
+.book>svg{flex:none;width:20px;height:20px;color:var(--faint)}
+.book>b{font:700 15px var(--num);color:var(--accent-text)}
+.book-main{flex:1;min-width:0;display:grid;gap:3px}
+.book-main strong{font-size:15.5px;overflow-wrap:anywhere}
+.book-main small{color:var(--muted);font-size:13px}
+.book-main .bar{margin-top:5px}
+.book-habit{display:grid;gap:6px;margin-top:6px;font-size:14px;color:var(--muted)}
+.book-pdf{margin:6px 0 18px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.book-pdf .actions{margin:2px 0 0}
+.book-pdf p{margin:8px 2px 0}
+a.primary,a.secondary{text-decoration:none}
+.book-page{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin-bottom:12px}
+.book-page .error{grid-column:1/-1;margin:0}
+.book-page+.bar{margin-bottom:8px}
+
+/* ---- Diário ---- */
+.journal-form{display:grid;gap:10px}
+.journal-form .error{margin:0}
+.rate{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.rate button{min-height:44px;border-radius:var(--r-sm);background:var(--surface-2);font:700 16px var(--num);color:var(--muted)}
+.rate button.on{background:var(--accent);color:var(--accent-ink)}
+.journal-line{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center}
+.journal-line input{min-height:46px}
+.journal-list{display:grid}
+.journal-entry{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line);text-align:left}
+.journal-entry:last-child{border-bottom:0}
+.journal-day{display:grid;justify-items:center;line-height:1.1}
+.journal-day b{font:700 18px var(--num)}
+.journal-day small{font-size:11.5px;color:var(--faint);text-transform:uppercase}
+.journal-text{font-size:15px;overflow-wrap:anywhere}
+.journal-text i{color:var(--faint)}
+.journal-rating{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent-text);font:700 14px var(--num)}
+
+/* ---- Dia mínimo ---- */
+.minimal-banner{display:flex;align-items:center;gap:12px;padding:12px 8px 12px 16px;margin:0 0 12px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--line-strong)}
+.minimal-banner>svg{flex:none;color:var(--accent)}
+.minimal-banner span{flex:1;font-weight:600;min-width:0}
+.minimal-banner small{display:block;font-weight:400;color:var(--muted);font-size:12.5px}
+
+/* ---- Corridas ---- */
+.runlog{margin:8px 0 16px;padding-top:14px;border-top:1px solid var(--line)}
+.run-list{display:grid}
+.run-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;min-height:54px;padding:8px 0;border-bottom:1px solid var(--line);text-align:left}
+.run-line:last-child{border-bottom:0}
+.run-line span{font-size:14.5px}
+.run-line b{font:700 16px var(--num);text-align:right}
+.run-line small{grid-column:1/-1;color:var(--muted);font-size:13px}
+
+/* ---- Busca ---- */
+.search-big{display:block;margin-bottom:14px}
+.search-big input{min-height:50px;width:100%}
+#search-results .line-link{background:var(--surface-2);margin-top:6px}
+#search-results .line-link span{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere}
+#search-results .line-link small{display:block;font-weight:400;color:var(--muted);font-size:12.5px}
+#search-results .group{margin-bottom:14px}
+.rate button{display:flex;align-items:center;justify-content:center}

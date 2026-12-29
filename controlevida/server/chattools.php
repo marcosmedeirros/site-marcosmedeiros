@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/media.php';
 require_once __DIR__ . '/extras.php';
 require_once __DIR__ . '/fit.php';
+require_once __DIR__ . '/life.php';
 
 // Ferramentas que só o chat do app tem: o que nas telas é botão (guarda-roupa, fotos, fichas,
 // água, medidas, tema, módulos, férias, orçamento) aqui vira pedido em conversa. Não entram no
@@ -33,6 +34,10 @@ function cv_chat_extra_schema(): array {
         ['name' => 'lista_de_compras', 'description' => 'Lista de compras do mercado. Sem argumentos, mostra. add acrescenta itens (um por item, curto: "Arroz", "Frango 1 kg"). check marca como comprado e uncheck desmarca, pelo texto do item. remove tira. clear_done limpa os comprados. from_menu puxa os ingredientes dos pratos do cardapio da semana (week_of escolhe a semana).', 'inputSchema' => $obj(['add' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'check' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'uncheck' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'remove' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'clear_done' => ['type' => 'boolean'], 'from_menu' => ['type' => 'boolean'], 'week_of' => $day])],
         ['name' => 'retrospectiva_do_mes', 'description' => 'Numeros de um mes: pontos, melhor habito, maior sequencia, treinos, km, tarefas, minutos de foco, dias sem besteira, peso e dinheiro. month no formato AAAA-MM; sem month, o mes passado.', 'inputSchema' => $obj(['month' => ['type' => 'string', 'pattern' => '^[0-9]{4}-[0-9]{2}$']])],
         ['name' => 'registrar_foco', 'description' => 'Anota minutos de foco numa tarefa, habito ou treino (id do registro). Rende 1 ponto de bonus a cada 5 minutos, ate 10 por dia em cada coisa.', 'inputSchema' => $obj(['id' => ['type' => 'string'], 'minutes' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 180], 'day' => $day], ['id', 'minutes'])],
+        ['name' => 'livros', 'description' => 'Estante de livros. acao listar: todos, com id, autor, paginas, pagina atual, situacao (quero, lendo, lido) e se tem PDF. acao salvar: cria (title obrigatorio) ou, com id, muda titulo, autor, paginas ou situacao. acao progresso: guarda em que pagina a pessoa parou (id e page); as paginas lidas entram no dia e o livro fecha sozinho na ultima pagina. O PDF so entra pela tela Voce > Livros.', 'inputSchema' => $obj(['acao' => ['type' => 'string', 'enum' => ['listar', 'salvar', 'progresso']], 'id' => $id, 'title' => ['type' => 'string', 'maxLength' => 200], 'author' => ['type' => 'string', 'maxLength' => 120], 'pages' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 20000], 'status' => ['type' => 'string', 'enum' => ['quero', 'lendo', 'lido']], 'page' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 20000], 'day' => $day], ['acao'])],
+        ['name' => 'diario', 'description' => 'Diario de uma linha por dia. acao registrar: text (uma frase curta, nas palavras da pessoa) e/ou rating (nota do dia, 1 a 5); mandar so um dos dois mantem o outro. acao listar: entradas de from a to (padrao: ultimos 30 dias), para comentar padroes.', 'inputSchema' => $obj(['acao' => ['type' => 'string', 'enum' => ['registrar', 'listar']], 'day' => $day, 'text' => ['type' => 'string', 'maxLength' => 200], 'rating' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 5], 'from' => $day, 'to' => $day], ['acao'])],
+        ['name' => 'dia_minimo', 'description' => 'Dia minimo: num dia ruim, so os essenciais (ate 3 coisas que se repetem) continuam valendo hoje; o resto ganha folga, sai da conta e nao quebra sequencia. Sem argumentos, consulta. ids define os essenciais. on=true ativa hoje (ate 2 por semana), on=false desfaz. So ative quando a pessoa pedir ou aceitar a sugestao.', 'inputSchema' => $obj(['ids' => ['type' => 'array', 'maxItems' => 3, 'items' => $id], 'on' => ['type' => 'boolean']])],
+        ['name' => 'registrar_corrida', 'description' => 'Corrida FEITA: km e o tempo em seconds (30 min = 1800). Entra em Fit > Corridas com o ritmo por km.', 'inputSchema' => $obj(['km' => ['type' => 'number', 'minimum' => 0.1, 'maximum' => 300], 'seconds' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 86400], 'day' => $day, 'notes' => ['type' => 'string', 'maxLength' => 500]], ['km'])],
         ['name' => 'registrar_agua', 'description' => 'Agua do dia, em ml. modo somar (padrao) acrescenta ao que ja tem ("tomei um copo" = 250); modo total define o total do dia.', 'inputSchema' => $obj(['ml' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 20000], 'modo' => ['type' => 'string', 'enum' => ['somar', 'total']], 'day' => $day], ['ml'])],
         ['name' => 'registrar_medida', 'description' => 'Medidas do corpo num dia: peso (kg) e/ou cintura (cm). Com id e revision corrige uma medida ja salva.', 'inputSchema' => $obj(['id' => $id, 'revision' => ['type' => 'integer', 'minimum' => 1], 'day' => $day, 'weight_kg' => ['type' => 'number'], 'waist_cm' => ['type' => 'number'], 'notes' => ['type' => 'string']])],
         ['name' => 'registrar_sessao', 'description' => 'Treino de musculacao FEITO, com as cargas: title (nome do treino), exercises com as series realizadas. Para so marcar que treinou, use concluir_registro no treino do dia. Com id e revision corrige uma sessao.', 'inputSchema' => $obj(['id' => $id, 'revision' => ['type' => 'integer', 'minimum' => 1], 'day' => $day, 'title' => ['type' => 'string'], 'routine' => ['type' => 'string', 'description' => 'id da ficha, se foi uma.'], 'duration_min' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 1440],
@@ -51,12 +56,14 @@ function cv_chat_extra_reads(string $name, array $d): bool {
     if ($name === 'fotos_de_evolucao') return ($d['acao'] ?? '') === 'listar';
     if ($name === 'lista_de_compras') return !array_intersect(['add', 'check', 'uncheck', 'remove', 'clear_done', 'from_menu'], array_keys($d));
     if ($name === 'retrospectiva_do_mes') return true;
+    if (in_array($name, ['livros', 'diario'], true)) return ($d['acao'] ?? '') === 'listar';
+    if ($name === 'dia_minimo') return !array_intersect(['ids', 'on'], array_keys($d));
     if ($name === 'preferencias') return !array_intersect(['theme', 'modules_off', 'categories'], array_keys($d));
     if ($name === 'orcamento') return empty($d['set']);
     return false;
 }
 
-const CV_PANEL_BLOCKS = ['semana','tarefas','agenda','habitos','treino','comida','compras','dinheiro','metas','carteira','corpo','notas','mes'];
+const CV_PANEL_BLOCKS = ['semana','tarefas','agenda','habitos','treino','comida','compras','dinheiro','metas','carteira','corpo','notas','mes','livros','diario','corridas'];
 function cv_prefs(string $user, array $input): array {
     $data = cv_settings($user);
     if (array_key_exists('theme', $input)) $data['theme'] = cv_enum($input['theme'] ?? '', CV_THEMES);
@@ -71,8 +78,14 @@ function cv_prefs(string $user, array $input): array {
         $clean = fn(array $l) => array_values(array_unique(array_map(fn($k) => cv_enum($k, CV_PANEL_BLOCKS), $l)));
         $data['panel'] = ['order' => $clean($p['order'] ?? []), 'off' => $clean($p['off'] ?? [])];
     }
+    // Hábito que a leitura marca sozinha ao registrar páginas; vazio desliga.
+    if (array_key_exists('read_habit', $input)) {
+        $id = cv_text($input['read_habit'] ?? '', 40);
+        if ($id !== '' && cv_get($user, $id)['kind'] !== 'habit') cv_fail('Escolha um hábito.');
+        if ($id === '') unset($data['read_habit']); else $data['read_habit'] = $id;
+    }
     cv_save_settings($user, $data);
-    return ['theme' => $data['theme'] ?? 'padrao', 'modules_off' => $data['modules_off'] ?? []] + (isset($data['panel']) ? ['panel' => $data['panel']] : []);
+    return ['theme' => $data['theme'] ?? 'padrao', 'modules_off' => $data['modules_off'] ?? []] + (isset($data['panel']) ? ['panel' => $data['panel']] : []) + (isset($data['read_habit']) ? ['read_habit' => $data['read_habit']] : []);
 }
 
 function cv_chat_closet(string $user): array {
@@ -132,6 +145,23 @@ function cv_chat_extra_run(string $user, string $name, array $d): mixed {
         case 'lista_de_compras': return cv_shopping($user, array_intersect_key($d, array_flip(['add', 'check', 'uncheck', 'remove', 'clear_done', 'from_menu', 'week_of'])));
         case 'retrospectiva_do_mes': return cv_month_review($user, is_string($d['month'] ?? null) ? $d['month'] : date('Y-m', strtotime(date('Y-m-01') . ' -1 day')));
         case 'registrar_foco': $r = cv_focus($user, $d, 'chat'); return ['saved' => $r['id'], 'title' => $r['title'], 'focus_today' => $r['details']['focus'][cv_day(($d['day'] ?? '') !== '' ? $d['day'] : date('Y-m-d'))] ?? 0];
+        case 'livros':
+            $acao = cv_enum($d['acao'] ?? '', ['listar', 'salvar', 'progresso']);
+            $slim = fn($r) => ['id' => $r['id'], 'title' => $r['title'], 'author' => $r['details']['author'], 'pages' => $r['details']['pages'], 'page' => $r['details']['page'], 'status' => $r['details']['status'], 'finished' => $r['details']['finished'] ?? null, 'has_pdf' => !empty($r['details']['file'])];
+            if ($acao === 'listar') return ['books' => array_map($slim, cv_list($user, ['kind' => 'book']))];
+            if ($acao === 'progresso') { $p = cv_book_progress($user, $d, 'chat'); return ['book' => $slim($p['record']), 'pages_read' => $p['read'], 'finished' => $p['finished']]; }
+            $old = ($d['id'] ?? '') !== '' ? cv_book_own($user, $d['id']) : null;
+            return ['book' => $slim(cv_save($user, ($old ? ['id' => $old['id'], 'revision' => $old['revision']] : []) + ['kind' => 'book', 'title' => $d['title'] ?? ($old['title'] ?? ''), 'day' => '', 'details' => array_intersect_key($d, ['author' => 1, 'pages' => 1, 'status' => 1]) + ($old['details'] ?? [])], 'chat'))];
+        case 'diario':
+            if (cv_enum($d['acao'] ?? '', ['registrar', 'listar']) === 'listar') return ['entries' => cv_journal_list($user, cv_day(($d['from'] ?? '') !== '' ? $d['from'] : date('Y-m-d', strtotime('-30 days'))), cv_day(($d['to'] ?? '') !== '' ? $d['to'] : $today))];
+            $j = cv_journal($user, array_intersect_key($d, ['day' => 1, 'text' => 1, 'rating' => 1]), 'chat');
+            return ['day' => $j['day'], 'text' => $j['title'] === '-' ? '' : $j['title'], 'rating' => $j['details']['rating']];
+        case 'dia_minimo':
+            $m = cv_minimal($user, array_intersect_key($d, ['ids' => 1, 'on' => 1]), 'chat');
+            return $m + ['essenciais' => array_map(fn($id) => cv_get($user, $id)['title'], $m['ids'])];
+        case 'registrar_corrida':
+            $r = cv_run_log($user, $d, 'chat');
+            return ['id' => $r['id'], 'day' => $r['day'], 'km' => $r['details']['distance_m'] / 1000, 'seconds' => $r['details']['duration_s'] ?? 0];
         case 'registrar_agua':
             $ml = cv_int($d['ml'] ?? 0, 0, 20000);
             $have = (int)((cv_settings($user)['fit']['water'] ?? [])[$day()] ?? 0);

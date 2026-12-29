@@ -3,8 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/core.php';
 
 const CV_THEMES = ['padrao','creme','suico','placar','bento','gamer','minimalista','caderno'];
-const CV_MODULES = ['agenda','assistente','treino','alimentacao','dinheiro','metas','recompensas','roupas','notas','evolucao'];
-const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot','session','measure'];
+const CV_MODULES = ['agenda','assistente','treino','alimentacao','dinheiro','metas','recompensas','roupas','notas','evolucao','livros','diario'];
+const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot','session','measure','book','journal'];
 // The board's post-its are records like any other; the assistant keeps to the diary kinds.
 const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','memory','reward','snapshot'];
 // Pontos por item cumprido. Tudo nasce normal.
@@ -87,6 +87,7 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if (!empty($old['missed_dates'])) $out['missed_dates'] = $old['missed_dates'];
         if (!empty($old['missed_why'])) $out['missed_why'] = $old['missed_why'];
         if (!empty($old['vacation_days'])) $out['vacation_days'] = $old['vacation_days'];
+        if (!empty($old['minimal_days'])) $out['minimal_days'] = $old['minimal_days'];
         $out['order'] = cv_int($d['order'] ?? ($old['order'] ?? 0), 0, 9999);
         // Peso na pontuação. Forms that do not show it keep the stored one.
         $out['weight'] = cv_enum($d['weight'] ?? ($old['weight'] ?? 'normal'), array_keys(CV_WEIGHTS));
@@ -178,7 +179,25 @@ function cv_details(string $kind, array $d, array $old = []): array {
         // Distância em metros (corrida, caminhada) e a ficha de força que este treino abre.
         $out['distance_m'] = cv_int($d['distance_m'] ?? ($old['distance_m'] ?? 0), 0, 1000000);
         $out['routine'] = cv_text($d['routine'] ?? ($old['routine'] ?? ''), 40);
+        // Tempo exato de uma corrida, em segundos, para o ritmo por km.
+        $sec = cv_int($d['duration_s'] ?? ($old['duration_s'] ?? 0), 0, 86400);
+        if ($sec) $out['duration_s'] = $sec;
     }
+    // Livro: onde a leitura está. O PDF e as páginas lidas por dia só mudam pelos caminhos próprios (server/life.php).
+    if ($kind === 'book') {
+        $out['author'] = cv_text($d['author'] ?? ($old['author'] ?? ''), 120);
+        $out['pages'] = cv_int($d['pages'] ?? ($old['pages'] ?? 0), 0, 20000);
+        $out['status'] = cv_enum($d['status'] ?? ($old['status'] ?? 'quero'), ['quero', 'lendo', 'lido']);
+        $out['page'] = cv_int($d['page'] ?? ($old['page'] ?? 0), 0, 20000);
+        if ($out['pages'] > 0) $out['page'] = min($out['page'], $out['pages']);
+        foreach (['started', 'finished'] as $k) { $v = cv_day(array_key_exists($k, $d) ? $d[$k] : ($old[$k] ?? ''), true); if ($v !== '') $out[$k] = $v; }
+        if ($out['status'] !== 'quero' && !isset($out['started'])) $out['started'] = date('Y-m-d');
+        if ($out['status'] === 'lido') { if (!isset($out['finished'])) $out['finished'] = date('Y-m-d'); if ($out['pages'] > 0) $out['page'] = $out['pages']; }
+        else unset($out['finished']);
+        foreach (['file', 'log'] as $k) if (!empty($old[$k])) $out[$k] = $old[$k];
+    }
+    // Diário: uma frase (no título) e uma nota de 1 a 5 para o dia; 0 é sem nota.
+    if ($kind === 'journal') $out['rating'] = cv_int($d['rating'] ?? ($old['rating'] ?? 0), 0, 5);
     return $out;
 }
 
@@ -212,7 +231,7 @@ function cv_save(string $user, array $input, string $source = 'web'): array {
     if ($old && $old['status'] === 'archived') cv_fail('Restaure o registro antes de editar.');
     $kind = cv_enum($input['kind'] ?? '',CV_KINDS);
     if ($old && $old['kind'] !== $kind) cv_fail('O tipo do registro não pode mudar.');
-    $day = cv_day($input['day'] ?? date('Y-m-d'), in_array($kind,['task','note','goal','habit','workout','card','memory','reward'],true));
+    $day = cv_day($input['day'] ?? date('Y-m-d'), in_array($kind,['task','note','goal','habit','workout','card','memory','reward','book'],true));
     // Money is organised by month, so the stored day is always the first of it.
     if ($kind === 'transaction') $day = substr($day,0,7) . '-01';
     if (!is_array($input['details'] ?? [])) cv_fail('Detalhes inválidos.');
@@ -236,6 +255,7 @@ function cv_save(string $user, array $input, string $source = 'web'): array {
         cv_audit($user,$old ? 'record.update' : 'record.create',$id,$source);
         cv_db()->commit();
     } catch (Throwable $e) { cv_db()->rollBack(); throw $e; }
+    if ($kind === 'book' && function_exists('cv_books_goals')) cv_books_goals($user);
     return cv_get($user,$id);
 }
 
