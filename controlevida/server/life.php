@@ -200,7 +200,16 @@ function cv_auto_habits(string $user): int {
     if (!$habits) return 0;
     $today = date('Y-m-d'); $yesterday = date('Y-m-d', strtotime('-1 day'));
     $fit = cv_settings($user)['fit'] ?? []; $goal = (int)($fit['targets']['water_ml'] ?? 0);
-    $ok = function (string $auto, string $day) use ($all, $fit, $goal, $today): bool {
+    $health = cv_settings($user)['health'] ?? [];
+    $ok = function (string $auto, string $day, array $h = []) use ($all, $fit, $goal, $today, $health): bool {
+        $x = $health[$day] ?? [];
+        // A hora do hábito (ou a que está no nome dele) é o limite; sem nenhuma, 07:30 e 22:30.
+        $limit = fn(string $std) => ($h['details']['time'] ?? '') !== '' ? $h['details']['time'] : (preg_match('/\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/', $h['title'] ?? '', $m) ? sprintf('%02d:%02d', $m[1], $m[2]) : $std);
+        if ($auto === 'acordar') return isset($x['wake']) && $x['wake'] <= $limit('07:30');
+        // Deitou depois da meia-noite não conta como ter dormido cedo.
+        if ($auto === 'dormir') return isset($x['bed']) && $x['bed'] >= '12:00' && $x['bed'] <= $limit('22:30');
+        if ($auto === 'tela') return isset($x['screen_min']) && $x['screen_min'] <= ((int)($h['details']['auto_value'] ?? 0) ?: 120);
+        if ($auto === 'passos') return isset($x['steps']) && $x['steps'] >= ((int)($h['details']['auto_value'] ?? 0) ?: 8000);
         if ($auto === 'agua') return $goal > 0 && (int)($fit['water'][$day] ?? 0) >= $goal;
         if ($auto === 'treino') {
             foreach ($all as $r) {
@@ -220,8 +229,59 @@ function cv_auto_habits(string $user): int {
     };
     $n = 0;
     foreach ($habits as $h) foreach ([$yesterday, $today] as $day) {
-        if (!cv_due($h, $day) || cv_done($h, $day) || in_array($day, $h['details']['missed_dates'] ?? [], true) || !$ok($h['details']['auto'], $day)) continue;
+        if (!cv_due($h, $day) || cv_done($h, $day) || in_array($day, $h['details']['missed_dates'] ?? [], true) || !$ok($h['details']['auto'], $day, $h)) continue;
         try { $h = cv_mark($user, ['id' => $h['id'], 'revision' => $h['revision'], 'day' => $day, 'done' => true], 'auto'); $n++; } catch (DomainException $e) {}
     }
     return $n;
+}
+
+// Números do Apple Saúde, mandados por um atalho do iPhone: sono, passos, peso, água e tempo de tela.
+// Fica um resumo por dia (120 dias). A hora de deitar pertence à noite anterior; passos e tela "de ontem" também.
+function cv_clock($v): string {
+    $v = trim((string)$v);
+    if ($v === '') return '';
+    if (preg_match('/T(\d{2}):(\d{2})/', $v, $m)) return $m[1] . ':' . $m[2];
+    if (!preg_match('/(\d{1,2})[:h.](\d{2})/', $v, $m)) cv_fail('Hora inválida: use 07:30.');
+    $h = (int)$m[1]; $min = (int)$m[2];
+    if (preg_match('/p\.?\s*m/i', $v) && $h < 12) $h += 12;
+    if (preg_match('/a\.?\s*m/i', $v) && $h === 12) $h = 0;
+    if ($h > 23 || $min > 59) cv_fail('Hora inválida: use 07:30.');
+    return sprintf('%02d:%02d', $h, $min);
+}
+function cv_health_num($v, float $max): ?float {
+    if ($v === null || $v === '') return null;
+    $n = is_string($v) ? preg_replace('/[^0-9.,]/', '', $v) : $v;
+    // "6.500" passos é seis mil e quinhentos, não seis e meio.
+    if (is_string($n)) $n = preg_match('/^\d{1,3}([.,]\d{3})+$/', $n) ? preg_replace('/[.,]/', '', $n) : str_replace(',', '.', $n);
+    if (!is_numeric($n) || $n < 0 || $n > $max) cv_fail('Número inválido nos dados de saúde.');
+    return (float)$n;
+}
+function cv_health_put(string $user, array $in, string $day): array {
+    if ($day > date('Y-m-d')) cv_fail('Dados de saúde são de hoje ou de antes.');
+    $before = date('Y-m-d', strtotime("$day -1 day"));
+    $s = cv_settings($user); $h = $s['health'] ?? []; $got = [];
+    $set = function (string $d, string $k, $v) use (&$h, &$got) { $h[$d][$k] = $v; $got[] = $k; };
+    if (($v = cv_clock($in['acordou'] ?? '')) !== '') $set($day, 'wake', $v);
+    if (($v = cv_clock($in['dormiu'] ?? '')) !== '') $set($before, 'bed', $v);
+    if (($v = cv_health_num($in['sono_min'] ?? null, 1440)) !== null) $set($day, 'sleep_min', (int)round($v));
+    elseif (($v = cv_health_num($in['sono_horas'] ?? null, 24)) !== null) $set($day, 'sleep_min', (int)round($v * 60));
+    if (($v = cv_health_num($in['passos'] ?? null, 200000)) !== null) $set($day, 'steps', (int)round($v));
+    if (($v = cv_health_num($in['passos_ontem'] ?? null, 200000)) !== null) $set($before, 'steps', (int)round($v));
+    foreach ([['tela_min', $day, 1], ['tela_horas', $day, 60], ['tela_ontem_min', $before, 1], ['tela_ontem_horas', $before, 60]] as [$k, $d, $f])
+        if (($v = cv_health_num($in[$k] ?? null, 1440)) !== null) { if ($v * $f > 1440) cv_fail('Tempo de tela maior que um dia.'); $set($d, 'screen_min', (int)round($v * $f)); }
+    $limit = date('Y-m-d', strtotime('-120 days'));
+    $h = array_filter($h, fn($d) => $d >= $limit, ARRAY_FILTER_USE_KEY); ksort($h);
+    $s['health'] = $h;
+    if (($ml = cv_health_num($in['agua_ml'] ?? null, 20000)) !== null && $ml > ($s['fit']['water'][$day] ?? 0)) { $s['fit']['water'][$day] = (int)round($ml); $got[] = 'water'; }
+    cv_save_settings($user, $s);
+    // Peso: uma medida por dia; a que já existe naquele dia é atualizada.
+    if (($kg = cv_health_num($in['peso_kg'] ?? null, 400)) !== null && $kg >= 20) {
+        $old = null;
+        foreach (cv_list($user, ['kind' => 'measure', 'from' => $day, 'to' => $day]) as $r) { $old = $r; break; }
+        if (!$old || abs((float)($old['details']['weight_kg'] ?? 0) - $kg) > 0.04)
+            cv_save($user, ($old ? ['id' => $old['id'], 'revision' => $old['revision']] : []) + ['kind' => 'measure', 'title' => $old['title'] ?? 'Medidas', 'day' => $day, 'details' => ['weight_kg' => round($kg, 1)] + ($old['details'] ?? [])], 'atalho');
+        $got[] = 'weight';
+    }
+    if (!$got) cv_fail('Nenhum dado de saúde chegou. Campos: acordou, dormiu, sono_min, passos_ontem, tela_ontem_min, peso_kg, agua_ml.');
+    return ['got' => array_values(array_unique($got)), 'marked' => cv_auto_habits($user)];
 }

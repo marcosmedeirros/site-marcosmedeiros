@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/server/strava.php';
+require_once __DIR__ . '/server/life.php';
 cv_headers();
 
 // Write endpoint for the iPhone Shortcuts app: marking a habit by voice, logging the workout the
@@ -61,7 +62,7 @@ try {
     cv_limit('atalhos', 300, 3600);
 
     $day = cv_day($in['dia'] ?? date('Y-m-d'));
-    $acao = cv_enum($in['acao'] ?? '', ['marcar', 'treino', 'nota', 'hoje']);
+    $acao = cv_enum($in['acao'] ?? '', ['marcar', 'treino', 'nota', 'hoje', 'saude']);
 
     if ($acao === 'marcar') {
         $record = cv_atalho_find($user, cv_text($in['titulo'] ?? '', 200), $day);
@@ -91,6 +92,10 @@ try {
         $mensagem = $report['novos'] > 0
             ? $name . ' registrado' . ($report['marcados'] > 0 ? ' e treino do dia marcado.' : '.')
             : $name . ' já estava registrado hoje.';
+    } elseif ($acao === 'saude') {
+        $out = cv_health_put($user, $in, $day);
+        $nomes = ['wake' => 'acordar', 'bed' => 'dormir', 'sleep_min' => 'sono', 'steps' => 'passos', 'screen_min' => 'tela', 'water' => 'água', 'weight' => 'peso'];
+        $mensagem = 'Saúde atualizada: ' . implode(', ', array_map(fn($k) => $nomes[$k], $out['got'])) . '.' . ($out['marked'] ? ' ' . $out['marked'] . ($out['marked'] > 1 ? ' hábitos marcados.' : ' hábito marcado.') : '');
     } elseif ($acao === 'nota') {
         $text = cv_text($in['texto'] ?? '', 4000);
         if ($text === '') cv_fail('Diga o que anotar.');

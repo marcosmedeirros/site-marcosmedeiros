@@ -117,3 +117,7 @@ A base "sem brilho" (antes só `data-light`) agora vale também para esses três
 - **A cada X dias** (`recurrence: interval`, `interval_days`): tarefa, hábito ou treino que conta desde a última vez feita. Atrasou, fica para hoje; dia que passou só conta se foi feito. Regra em `cv_interval_due` (servidor) e `intervalDue` (tela), iguais. Nas férias, ganha folga em todos os dias do período.
 - **Hábito que se marca sozinho** (`details.auto`): `agua` (água do dia bateu a meta do Fit), `treino` (treino, corrida ou sessão feita no dia), `sem_besteira` (dia fechado, com refeição registrada e nenhuma besteira; marca no dia seguinte). `cv_auto_habits` roda ao abrir o app e depois de salvar; só marca, nunca desmarca, e respeita folga e "não fiz".
 - **Desejos** (tipo `wish`, módulo `desejos`, Você > Desejos): preço, quanto já guardou, link, "Comprei" e "Virar recompensa". No chat, ferramenta `desejos`. É só acompanhamento.
+
+## Apple Saúde pelo atalho
+
+`atalhos.php`, ação `saude`: guarda em `settings.health[dia]` acordar, deitar (na noite anterior), sono, passos e tela; peso vira medida e água entra no Fit. Hábitos com `auto` `acordar`, `dormir`, `passos` e `tela` se marcam quando os dados chegam. Passo a passo em `docs/atalho-apple-saude.md`. Tempo de tela não tem leitura automática no iPhone: entra digitado.

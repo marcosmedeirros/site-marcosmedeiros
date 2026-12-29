@@ -1280,3 +1280,8 @@ a.primary,a.secondary{text-decoration:none}
 .wish-tools a.chip{text-decoration:none}
 .wish-num{font-size:clamp(40px,13cqi,64px)}
 .wish-tools a.chip{display:inline-flex;align-items:center;gap:6px}
+
+/* Hoje: o que veio do Apple Saúde, numa linha discreta. */
+.health-line{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;padding:10px 14px;border-radius:var(--r);background:var(--surface);color:var(--muted);font-size:13.5px}
+.health-line span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.health-line svg{width:15px;height:15px}

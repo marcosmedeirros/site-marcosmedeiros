@@ -10,7 +10,7 @@ const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','not
 // Pontos por item cumprido. Tudo nasce normal.
 const CV_WEIGHTS = ['leve' => 5, 'normal' => 10, 'pesado' => 20];
 // Áreas da vida. Tarefas usam pessoal, casa e trabalho; hábitos e treinos, qualquer uma.
-const CV_AUTO = ['', 'agua', 'treino', 'sem_besteira'];
+const CV_AUTO = ['', 'agua', 'treino', 'sem_besteira', 'acordar', 'dormir', 'tela', 'passos'];
 const CV_LIFE_AREAS = ['corpo','mente','pessoal','casa','dinheiro','trabalho'];
 const CV_CARD_COLORS = ['amarelo','azul','verde','rosa','branco'];
 
@@ -123,6 +123,8 @@ function cv_details(string $kind, array $d, array $old = []): array {
     // Parte do dia em que o hábito aparece; vazio deixa o horário decidir.
     // Hábito que se marca sozinho: pela água do dia, por um treino feito, ou por um dia sem besteira.
     if ($kind === 'habit') $out['auto'] = cv_enum($d['auto'] ?? ($old['auto'] ?? ''), CV_AUTO);
+    // Número do automático: máximo de minutos de tela, ou mínimo de passos. Zero usa o padrão.
+    if ($kind === 'habit') $out['auto_value'] = cv_int($d['auto_value'] ?? ($old['auto_value'] ?? 0), 0, 100000);
     if ($kind === 'habit') $out['part'] = cv_enum($d['part'] ?? ($old['part'] ?? ''), ['', 'manha', 'dia', 'noite']);
     if ($kind === 'habit' || $kind === 'workout') $out['area'] = cv_enum($d['area'] ?? ($old['area'] ?? ($kind === 'workout' ? 'corpo' : 'pessoal')), CV_LIFE_AREAS);
     if ($kind === 'task') $out += ['area' => cv_enum($d['area'] ?? 'pessoal',['pessoal','casa','trabalho']), 'priority' => cv_enum($d['priority'] ?? 'normal',['baixa','normal','alta'])];

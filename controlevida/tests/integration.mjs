@@ -374,6 +374,36 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
 
     r=await(await chama({t:token,acao:'hoje'})).json();
     assert.match(r.mensagem,/pendentes|Dia fechado/);
+    // Apple Saúde pelo atalho: sono, passos, tela, peso e água, e os hábitos que se marcam com isso.
+    {
+      const hoje=((await(await api('bootstrap')).json()).data).today, ontem=new Date(Date.parse(hoje+'T12:00:00Z')-864e5).toISOString().slice(0,10);
+      const novo=async(title,auto,extra={})=>(await(await api('save',{kind:'habit',title,day:'',details:{recurrence:'daily',auto,...extra}})).json()).data;
+      const cedo=await novo('Acordar 07:30','acordar'), cama=await novo('Dormir','dormir',{time:'22:30'}), tela=await novo('Max 2h Celular','tela'), passos=await novo('Andar','passos',{auto_value:6000});
+      assert.equal((await chama({t:token,acao:'saude'})).status,400,'an empty health call says what it accepts');
+      assert.equal((await chama({t:token,acao:'saude',acordou:'25:99'})).status,400);
+      assert.equal((await chama({t:'x'.repeat(40),acao:'saude',passos:10})).status,401);
+      let r=await(await chama({t:token,acao:'saude',acordou:hoje+'T07:10:00-03:00',dormiu:'10:15 PM',sono_min:'475',passos_ontem:'6.500',tela_ontem_horas:'1,5',peso_kg:'81,4',agua_ml:500})).json();
+      assert.equal(r.ok,true); assert.match(r.mensagem,/Saúde atualizada/); assert.match(r.mensagem,/4 hábitos marcados/);
+      let b=(await(await api('bootstrap')).json()).data; const h=b.settings.health;
+      assert.deepEqual(h[hoje],{wake:'07:10',sleep_min:475});
+      assert.deepEqual(h[ontem],{bed:'22:15',steps:6500,screen_min:90},'bed time, steps and screen time belong to the day before');
+      const feito=(x,dia)=>b.records.find(z=>z.id===x.id).details.completed_dates.includes(dia);
+      assert.deepEqual([feito(cedo,hoje),feito(cama,ontem),feito(tela,ontem),feito(passos,ontem)],[true,true,true,true]);
+      assert.deepEqual([feito(cama,hoje),feito(tela,hoje)],[false,false],'today is still open');
+      assert.equal(b.records.find(z=>z.kind==='measure'&&z.day===hoje).details.weight_kg,81.4);
+      assert.equal(b.settings.fit.water[hoje],500);
+      // Mandar de novo não duplica a medida; acordar tarde e deitar depois da meia-noite não marcam.
+      await chama({t:token,acao:'saude',peso_kg:81.4,agua_ml:300});
+      b=(await(await api('bootstrap')).json()).data;
+      assert.equal(b.records.filter(z=>z.kind==='measure'&&z.day===hoje).length,1);
+      assert.equal(b.settings.fit.water[hoje],500,'less water than already logged changes nothing');
+      await chama({t:token,acao:'saude',dia:ontem,acordou:'08:40',dormiu:'00:30'});
+      b=(await(await api('bootstrap')).json()).data;
+      const antes=new Date(Date.parse(ontem+'T12:00:00Z')-864e5).toISOString().slice(0,10);
+      assert.deepEqual([feito(cedo,ontem),feito(cama,antes)],[false,false]);
+      await api('water',{day:hoje,ml:0});
+      for(const x of [cedo,cama,tela,passos,...b.records.filter(z=>z.kind==='measure'&&z.day===hoje)]){const now=b.records.find(z=>z.id===x.id);await api('archive',{id:now.id,revision:now.revision,archived:true});}
+    }
     await api('link',{name:'atalhos',enable:false});
     assert.equal((await chama({t:token,acao:'hoje'})).status,401,'revoking kills the key');
     for(const x of [habito,plano,sessao,nota])await api('archive',{id:x.id,revision:(await(await api('bootstrap')).json()).data.records.find(y=>y.id===x.id)?.revision??x.revision,archived:true});
