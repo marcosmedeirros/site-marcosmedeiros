@@ -1063,7 +1063,7 @@ function panelView() {
   const p=panelPrefs(), shown=p.order.filter(k=>!p.off.includes(k)&&(!panelBlocks[k][2]||modOn(panelBlocks[k][2])));
   const edit=iconButton('sliders-horizontal','Personalizar o painel','data-panel-edit');
   const cards=shown.map(k=>card(panelBlocks[k][0],panelBody[k](),iconButton('chevron-right',`Abrir ${panelBlocks[k][0]}`,`data-go="${panelBlocks[k][1]}"`),`panel-card panel-${k}`)).join('');
-  return `${wide.matches?head('Painel',longDate(S.today),edit):backHead('Painel',shortDate(S.today),'today',edit)}${shown.length?`<div class="panel">${cards}</div>`:empty('Todos os blocos estão desligados. Toque em personalizar para ligar algum.')}`;
+  return `${backHead('Painel',wide.matches?longDate(S.today):shortDate(S.today),'today',edit)}${shown.length?`<div class="panel">${cards}</div>`:empty('Todos os blocos estão desligados. Toque em personalizar para ligar algum.')}`;
 }
 function panelSheet() {
   const p=panelPrefs(), list=p.order.filter(k=>!panelBlocks[k][2]||modOn(panelBlocks[k][2]));
@@ -1082,7 +1082,7 @@ function focusKey() {
   return `#${root.id} button${keys.map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('')}`;
 }
 const parentView = {settings:'you',history:'you',habits:'today',progress:'fit',painel:'today'};
-const navItem = (key,cls) => { const on=key===S.view||(parentView[S.view]===key&&!(cls==='side-item'&&['settings','painel'].includes(S.view))); return `<button type="button" class="${cls} ${on?'on':''} nav-${key}" data-view="${key}" ${key===S.view?'aria-current="page"':''} ${cls==='tab-item'&&key==='chat'?'aria-label="Assistente"':''}>${icon(views[key][1])}<span>${cls==='tab-item'&&key==='chat'?'Chat':views[key][0]}</span></button>`; };
+const navItem = (key,cls) => { const on=key===S.view||(parentView[S.view]===key&&!(cls==='side-item'&&S.view==='settings')); return `<button type="button" class="${cls} ${on?'on':''} nav-${key}" data-view="${key}" ${key===S.view?'aria-current="page"':''} ${cls==='tab-item'&&key==='chat'?'aria-label="Assistente"':''}>${icon(views[key][1])}<span>${cls==='tab-item'&&key==='chat'?'Chat':views[key][0]}</span></button>`; };
 function render() {
   if(!S.user)return;
   queueMicrotask(updateBadge);
@@ -1092,7 +1092,7 @@ function render() {
   shell.classList.toggle('chat-only',S.view==='chat'&&!!S.settings.assistant?.chat_only);
   shell.classList.toggle('board-mode',S.view==='miro');
   const shown=mainViews.filter(viewOn);
-  $('#navigation').innerHTML=[shown[0],'painel',...shown.slice(1),'you'].filter(Boolean).map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
+  $('#navigation').innerHTML=[...shown,'you'].map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
   $('#bottom-nav').innerHTML=[...shown,'you'].map(k=>navItem(k,'tab-item')).join('');
   $('#bottom-nav').style.gridTemplateColumns=`repeat(${shown.length+1},1fr)`;
   $('#bottom-nav').classList.toggle('six',shown.length>4);

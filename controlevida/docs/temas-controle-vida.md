@@ -81,7 +81,7 @@ Ficou de fora do chat: importar extrato do Nubank (arquivo CSV), ligar lembretes
 
 ## Painel, lista de compras, foco, retrospectiva e pontos em dobro
 
-- **Painel** (`#painel`): tudo numa tela, em blocos. No PC fica no menu lateral; no celular, no ícone de grade ao lado do + em Hoje. O botão de ajuste escolhe quais blocos aparecem e a ordem; fica guardado na conta (`settings.panel`). Substitui o Quadro, que saiu dos menus (os cartões antigos continuam guardados).
+- **Painel** (`#painel`): tudo numa tela, em blocos. Abre pelo ícone de grade ao lado do + em Hoje, no PC e no celular. O botão de ajuste escolhe quais blocos aparecem e a ordem; fica guardado na conta (`settings.panel`). Substitui o Quadro, que saiu dos menus (os cartões antigos continuam guardados).
 - **Lista de compras** (Fit → Alimentação): uma lista só, que vai sendo riscada. "Puxar do cardápio" traz os ingredientes dos pratos da semana. Mora em `settings.fit.shopping`; ação `shopping` da API e ferramenta `lista_de_compras` do chat.
 - **Modo foco**: cronômetro de 15, 25 ou 50 minutos preso a uma tarefa, hábito ou treino. No fim, os minutos ficam em `details.focus[dia]` e rendem 1 ponto a cada 5 minutos, até 10 por coisa no dia. Parar antes de 5 minutos não conta. O cronômetro só roda com o app aberto; se o app fechar, o tempo é creditado quando abrir de novo.
 - **Retrospectiva do mês** (Você → Progresso): pontos, hábito mais firme, maior sequência, treinos, km, tarefas, foco, dias sem besteira, peso e dinheiro, com botão de salvar como imagem. Só conta do começo da contagem para cá.
