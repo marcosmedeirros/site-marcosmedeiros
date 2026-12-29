@@ -26,6 +26,9 @@ function cv_tool_schema(): array {
         if($tool['name']==='salvar_registro') {
             $p=&$tool['inputSchema']['properties']['details']['properties'];
             $p['recurrence']['enum'][]='monthly';
+            $p['recurrence']['enum'][]='interval';
+            $p['interval_days']=['type'=>'integer','minimum'=>1,'maximum'=>365,'description'=>'Com recurrence interval: a cada quantos dias, contados desde a ultima vez que foi feito (barba a cada 4 dias). Atrasou, fica para hoje.'];
+            $p['auto']=['type'=>'string','enum'=>CV_AUTO,'description'=>'So para habito: marca sozinho. agua (a agua do dia bateu a meta), treino (teve treino ou corrida feita no dia), sem_besteira (o dia fechou com refeicao registrada e nenhuma besteira). Vazio: a pessoa marca.'];
             $p['month_day']=['type'=>'integer','minimum'=>1,'maximum'=>31];
             $p['weight']=['type'=>'string','enum'=>array_keys(CV_WEIGHTS),'description'=>'Peso na pontuacao de habito, tarefa ou treino. Omitir mantem o atual; um novo nasce normal.'];
             $p['milestones']=['type'=>'array','description'=>'So para meta: marcos (passos) com prazo, em ordem. Envie a lista inteira.','items'=>['type'=>'object','required'=>['title'],'properties'=>['title'=>['type'=>'string'],'day'=>['type'=>'string'],'done'=>['type'=>'boolean']],'additionalProperties'=>false]];

@@ -66,6 +66,7 @@ function cv_ics_rule(array $details): string {
         'daily' => 'RRULE:FREQ=DAILY',
         'weekly' => $weekdays ? 'RRULE:FREQ=WEEKLY;BYDAY=' . implode(',', array_map(fn($n) => CV_ICS_DAYS[$n - 1], $weekdays)) : '',
         'monthly' => 'RRULE:FREQ=MONTHLY;BYMONTHDAY=' . (int)($details['month_day'] ?? 1),
+        'interval' => 'RRULE:FREQ=DAILY;INTERVAL=' . max(1, (int)($details['interval_days'] ?? 7)),
         default => '',
     };
 }

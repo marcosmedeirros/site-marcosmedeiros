@@ -3,13 +3,14 @@ declare(strict_types=1);
 require_once __DIR__ . '/core.php';
 
 const CV_THEMES = ['padrao','creme','suico','placar','bento','gamer','minimalista','caderno'];
-const CV_MODULES = ['agenda','assistente','treino','alimentacao','dinheiro','metas','recompensas','roupas','notas','evolucao','livros','diario'];
-const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot','session','measure','book','journal'];
+const CV_MODULES = ['agenda','assistente','treino','alimentacao','dinheiro','metas','recompensas','roupas','notas','evolucao','livros','diario','desejos'];
+const CV_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','card','memory','reward','snapshot','session','measure','book','journal','wish'];
 // The board's post-its are records like any other; the assistant keeps to the diary kinds.
 const CV_MCP_KINDS = ['transaction','task','event','habit','workout','meal','note','goal','memory','reward','snapshot'];
 // Pontos por item cumprido. Tudo nasce normal.
 const CV_WEIGHTS = ['leve' => 5, 'normal' => 10, 'pesado' => 20];
 // Áreas da vida. Tarefas usam pessoal, casa e trabalho; hábitos e treinos, qualquer uma.
+const CV_AUTO = ['', 'agua', 'treino', 'sem_besteira'];
 const CV_LIFE_AREAS = ['corpo','mente','pessoal','casa','dinheiro','trabalho'];
 const CV_CARD_COLORS = ['amarelo','azul','verde','rosa','branco'];
 
@@ -77,7 +78,9 @@ function cv_details(string $kind, array $d, array $old = []): array {
         $out += ['direction' => cv_enum($d['direction'] ?? 'expense',['income','expense']), 'amount_cents' => cv_int($d['amount_cents'] ?? 0, 1, 99999999999), 'category' => cv_text($d['category'] ?? 'Outros',80)];
     }
     if (in_array($kind,['task','habit','workout'],true)) {
-        $out['recurrence'] = cv_enum($d['recurrence'] ?? 'once',['once','daily','weekly','monthly']);
+        $out['recurrence'] = cv_enum($d['recurrence'] ?? 'once',['once','daily','weekly','monthly','interval']);
+        // "A cada X dias": conta desde a última vez que foi feito, não de um dia fixo.
+        $out['interval_days'] = cv_int($d['interval_days'] ?? ($old['interval_days'] ?? 7), 1, 365);
         $out['month_day'] = cv_int($d['month_day'] ?? 1,1,31);
         $weekdays = $d['weekdays'] ?? [];
         if (!is_array($weekdays) || count($weekdays) > 7) cv_fail('Dias da semana inválidos.');
@@ -118,6 +121,8 @@ function cv_details(string $kind, array $d, array $old = []): array {
     }
     // Área da vida de um hábito ou treino, para o painel das áreas.
     // Parte do dia em que o hábito aparece; vazio deixa o horário decidir.
+    // Hábito que se marca sozinho: pela água do dia, por um treino feito, ou por um dia sem besteira.
+    if ($kind === 'habit') $out['auto'] = cv_enum($d['auto'] ?? ($old['auto'] ?? ''), CV_AUTO);
     if ($kind === 'habit') $out['part'] = cv_enum($d['part'] ?? ($old['part'] ?? ''), ['', 'manha', 'dia', 'noite']);
     if ($kind === 'habit' || $kind === 'workout') $out['area'] = cv_enum($d['area'] ?? ($old['area'] ?? ($kind === 'workout' ? 'corpo' : 'pessoal')), CV_LIFE_AREAS);
     if ($kind === 'task') $out += ['area' => cv_enum($d['area'] ?? 'pessoal',['pessoal','casa','trabalho']), 'priority' => cv_enum($d['priority'] ?? 'normal',['baixa','normal','alta'])];
@@ -196,6 +201,15 @@ function cv_details(string $kind, array $d, array $old = []): array {
         else unset($out['finished']);
         foreach (['file', 'log'] as $k) if (!empty($old[$k])) $out[$k] = $old[$k];
     }
+    // Desejo: algo para comprar, com preço e quanto já foi guardado, em centavos.
+    if ($kind === 'wish') {
+        $out['price_cents'] = cv_int($d['price_cents'] ?? ($old['price_cents'] ?? 0), 0, 99999999999);
+        $out['saved_cents'] = cv_int($d['saved_cents'] ?? ($old['saved_cents'] ?? 0), 0, 99999999999);
+        $url = cv_text($d['url'] ?? ($old['url'] ?? ''), 500);
+        if ($url !== '' && !preg_match('#^https?://[^\s<>"\']+$#i', $url)) cv_fail('O link precisa começar com http:// ou https://.');
+        $out['url'] = $url;
+        if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
+    }
     // Diário: uma frase (no título) e uma nota de 1 a 5 para o dia; 0 é sem nota.
     if ($kind === 'journal') $out['rating'] = cv_int($d['rating'] ?? ($old['rating'] ?? 0), 0, 5);
     return $out;
@@ -220,9 +234,25 @@ function cv_due(array $r, string $day): bool {
         'daily' => true,
         'weekly' => in_array((int)date('N', strtotime($day)), $d['weekdays'] ?? [], true),
         'monthly' => (int)substr($day, 8, 2) === (int)($d['month_day'] ?? 1),
+        'interval' => cv_interval_due($r, $day),
         default => $r['day'] === '' || $r['day'] === $day
             || ($r['kind'] === 'task' && $r['day'] < $day && !cv_done($r, $day)),
     };
+}
+
+// "A cada X dias": cai X dias depois da última vez feita. Atrasou? Fica para hoje, sem acumular
+// dias perdidos para trás. Dias que já passaram só contam se foi feito neles.
+function cv_interval_due(array $r, string $day): bool {
+    $d = $r['details']; $n = max(1, (int)($d['interval_days'] ?? 7)); $dates = $d['completed_dates'] ?? [];
+    if (in_array($day, $dates, true)) return true;
+    $today = date('Y-m-d');
+    if ($day < $today) return false;
+    $last = '';
+    foreach ($dates as $x) if ($x < $day && $x > $last) $last = $x;
+    $next = $last !== '' ? date('Y-m-d', strtotime("$last +$n days")) : ($r['day'] !== '' ? $r['day'] : substr((string)($r['created_at'] ?? $today), 0, 10));
+    if ($next < $today) $next = $today;
+    if ($day < $next) return false;
+    return ((int)round((strtotime($day) - strtotime($next)) / 86400)) % $n === 0;
 }
 
 function cv_save(string $user, array $input, string $source = 'web'): array {
@@ -231,7 +261,7 @@ function cv_save(string $user, array $input, string $source = 'web'): array {
     if ($old && $old['status'] === 'archived') cv_fail('Restaure o registro antes de editar.');
     $kind = cv_enum($input['kind'] ?? '',CV_KINDS);
     if ($old && $old['kind'] !== $kind) cv_fail('O tipo do registro não pode mudar.');
-    $day = cv_day($input['day'] ?? date('Y-m-d'), in_array($kind,['task','note','goal','habit','workout','card','memory','reward','book'],true));
+    $day = cv_day($input['day'] ?? date('Y-m-d'), in_array($kind,['task','note','goal','habit','workout','card','memory','reward','book','wish'],true));
     // Money is organised by month, so the stored day is always the first of it.
     if ($kind === 'transaction') $day = substr($day,0,7) . '-01';
     if (!is_array($input['details'] ?? [])) cv_fail('Detalhes inválidos.');
@@ -269,7 +299,7 @@ function cv_mark(string $user, array $input, string $source = 'web', bool $archi
         elseif (!$input['archived'] && $status === 'archived') { $status=$details['_status_before_archive'] ?? 'open'; unset($details['_status_before_archive']); }
     }
     else {
-        if (!in_array($old['kind'],['task','habit','workout','event','goal'],true) || $status === 'archived') cv_fail('Este registro não pode ser concluído.');
+        if (!in_array($old['kind'],['task','habit','workout','event','goal','wish'],true) || $status === 'archived') cv_fail('Este registro não pode ser concluído.');
         $day = cv_day($input['day'] ?? date('Y-m-d'));
         $missed = array_values(array_diff($details['missed_dates'] ?? [],[$day]));
         // "Não fiz": o dia fica registrado como perdido, sem ponto, e sai da lista do que falta.

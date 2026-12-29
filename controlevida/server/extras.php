@@ -40,7 +40,8 @@ function cv_vacation(string $user, array $input): array {
         $d = $r['details']; $moves = $d['moves'] ?? []; $mine = [];
         for ($t = strtotime($from); $t <= strtotime($to); $t += 86400) {
             $day = date('Y-m-d', $t);
-            if (isset($moves[$day]) || !cv_due($r, $day)) continue;
+            // O que é "a cada X dias" não tem dia fixo: nas férias, folga em todos.
+            if (isset($moves[$day]) || (($r['details']['recurrence'] ?? '') !== 'interval' && !cv_due($r, $day))) continue;
             $moves[$day] = ''; $mine[] = $day;
             $d['completed_dates'] = array_values(array_diff($d['completed_dates'] ?? [], [$day]));
         }

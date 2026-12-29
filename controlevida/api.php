@@ -28,6 +28,9 @@ try {
         setcookie(session_name(),'',cv_cookie(1));
         cv_json(['ok'=>true]);
     }
+    // Hábitos automáticos: confere ao abrir e depois de qualquer coisa salva. Nunca derruba a ação em si.
+    $auto = function () use ($uid) { try { cv_auto_habits($uid); } catch (Throwable $e) { error_log('ControleVida auto: ' . get_class($e)); } };
+    if ($action === 'bootstrap') $auto();
     if ($action === 'bootstrap') cv_json(['ok'=>true,'data'=>['user'=>$user,'today'=>date('Y-m-d'),'records'=>cv_list($uid),'settings'=>cv_settings_safe(cv_settings($uid))+['stats_from'=>cv_stats_from($uid)],'csrf'=>$_SESSION['csrf'],'mcp_url'=>cv_resource(),'score'=>cv_score($uid),'wallet'=>cv_wallet($uid)]]);
     if ($action === 'list') cv_json(['ok'=>true,'data'=>cv_list($uid,$input)]);
     if ($action === 'score') cv_json(['ok'=>true,'data'=>cv_score($uid,is_string($_GET['day'] ?? null) ? $_GET['day'] : null)]);
@@ -111,6 +114,7 @@ try {
     elseif ($action === 'audit') $data = cv_query('SELECT action,source,happened_at FROM cv_audit WHERE user_id=? ORDER BY happened_at DESC LIMIT 50',[$uid])->fetchAll();
     elseif ($action === 'export') $data = ['format'=>'controlevida-backup-v1','exported_at'=>cv_now(),'records'=>cv_list($uid,['archived'=>true]),'settings'=>cv_settings_safe(cv_settings($uid))];
     else cv_fail('Ação não encontrada.',404);
+    if ($post && in_array($action, ['save','mark','water','run_log','fit_save'], true)) $auto();
     cv_json(['ok'=>true,'data'=>is_array($data) && isset($data['categories']) ? cv_settings_safe($data) : $data]);
 } catch (DomainException $e) { cv_json(['ok'=>false,'error'=>$e->getMessage()],$e->getCode() ?: 400); }
 catch (Throwable $e) { error_log('ControleVida API: ' . get_class($e)); cv_json(['ok'=>false,'error'=>'Não foi possível concluir. Tente novamente.'],503); }

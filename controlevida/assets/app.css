@@ -1269,3 +1269,14 @@ a.primary,a.secondary{text-decoration:none}
 .rest-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .rest-list .away-line{padding:4px 4px 4px 14px;min-height:48px;border-radius:var(--r-sm);box-shadow:inset 0 0 0 1px var(--line);font-size:14px;gap:4px}
 .rest-list .away-line small{font-size:12.5px}
+
+/* Desejos: o cartão de cada um, com quanto falta e os atalhos embaixo. */
+.wish{display:grid;grid-template-columns:1fr auto;gap:10px 12px;align-items:center}
+.wish .bar,.wish .wish-tools{grid-column:1/-1}
+.wish strong{font:700 20px var(--num)}
+.wish .left{color:var(--muted);font-size:14px}
+.wish.ready{box-shadow:inset 0 0 0 1.5px rgba(61,240,140,.55)}
+.wish-tools{display:flex;flex-wrap:wrap;gap:8px}
+.wish-tools a.chip{text-decoration:none}
+.wish-num{font-size:clamp(40px,13cqi,64px)}
+.wish-tools a.chip{display:inline-flex;align-items:center;gap:6px}

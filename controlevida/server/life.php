@@ -191,3 +191,37 @@ function cv_run_log(string $user, array $in, string $source = 'web'): array {
     $r = cv_save($user, ['kind' => 'workout', 'title' => cv_text($in['title'] ?? '', 200) ?: 'Corrida', 'day' => $day, 'details' => ['activity' => 'corrida', 'recurrence' => 'once', 'distance_m' => $meters, 'duration_min' => (int)round($seconds / 60), 'duration_s' => $seconds, 'area' => 'corpo', 'notes' => cv_text($in['notes'] ?? '', 500)]], $source);
     return cv_mark($user, ['id' => $r['id'], 'revision' => $r['revision'], 'day' => $day, 'done' => true], $source);
 }
+
+// Hábitos que se marcam sozinhos (details.auto). Olha hoje e ontem: só marca, nunca desmarca,
+// e respeita folga e "não fiz". Dia sem besteira só vale com o dia fechado e alguma refeição registrada.
+function cv_auto_habits(string $user): int {
+    $all = cv_list($user);
+    $habits = array_filter($all, fn($r) => $r['kind'] === 'habit' && ($r['details']['auto'] ?? '') !== '');
+    if (!$habits) return 0;
+    $today = date('Y-m-d'); $yesterday = date('Y-m-d', strtotime('-1 day'));
+    $fit = cv_settings($user)['fit'] ?? []; $goal = (int)($fit['targets']['water_ml'] ?? 0);
+    $ok = function (string $auto, string $day) use ($all, $fit, $goal, $today): bool {
+        if ($auto === 'agua') return $goal > 0 && (int)($fit['water'][$day] ?? 0) >= $goal;
+        if ($auto === 'treino') {
+            foreach ($all as $r) {
+                if ($r['kind'] === 'session' && $r['day'] === $day) return true;
+                if ($r['kind'] !== 'workout' || ($r['details']['activity'] ?? '') === 'descanso') continue;
+                if (($r['details']['recurrence'] ?? 'once') !== 'once') { if (in_array($day, $r['details']['completed_dates'] ?? [], true)) return true; }
+                elseif ($r['status'] === 'done' && ($r['details']['completed_at'] ?? $r['day']) === $day) return true;
+            }
+            return false;
+        }
+        if ($auto === 'sem_besteira') {
+            if ($day >= $today) return false;
+            $meals = array_filter($all, fn($r) => $r['kind'] === 'meal' && $r['day'] === $day);
+            return $meals && !array_filter($meals, fn($r) => !empty($r['details']['junk']));
+        }
+        return false;
+    };
+    $n = 0;
+    foreach ($habits as $h) foreach ([$yesterday, $today] as $day) {
+        if (!cv_due($h, $day) || cv_done($h, $day) || in_array($day, $h['details']['missed_dates'] ?? [], true) || !$ok($h['details']['auto'], $day)) continue;
+        try { $h = cv_mark($user, ['id' => $h['id'], 'revision' => $h['revision'], 'day' => $day, 'done' => true], 'auto'); $n++; } catch (DomainException $e) {}
+    }
+    return $n;
+}

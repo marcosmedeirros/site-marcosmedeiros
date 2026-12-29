@@ -111,3 +111,9 @@ A base "sem brilho" (antes só `data-light`) agora vale também para esses três
 - Os atalhos (tarefas sem dia, modo foco, semana inteira, dia difícil, retrospectiva) saíram do meio das listas e ficam juntos num bloco de botões (`.shortcuts`) no fim: depois do diário no celular, embaixo dos hábitos no PC.
 - O resumo "Semana passada" não fica mais no topo: vai para depois das listas no celular e para a coluna do placar no PC.
 - No PC, o número "X meta Y" embaixo do placar saiu, porque a pílula "Faltam X para a meta da semana" já diz o mesmo.
+
+## A cada X dias, hábitos automáticos e desejos
+
+- **A cada X dias** (`recurrence: interval`, `interval_days`): tarefa, hábito ou treino que conta desde a última vez feita. Atrasou, fica para hoje; dia que passou só conta se foi feito. Regra em `cv_interval_due` (servidor) e `intervalDue` (tela), iguais. Nas férias, ganha folga em todos os dias do período.
+- **Hábito que se marca sozinho** (`details.auto`): `agua` (água do dia bateu a meta do Fit), `treino` (treino, corrida ou sessão feita no dia), `sem_besteira` (dia fechado, com refeição registrada e nenhuma besteira; marca no dia seguinte). `cv_auto_habits` roda ao abrir o app e depois de salvar; só marca, nunca desmarca, e respeita folga e "não fiz".
+- **Desejos** (tipo `wish`, módulo `desejos`, Você > Desejos): preço, quanto já guardou, link, "Comprei" e "Virar recompensa". No chat, ferramenta `desejos`. É só acompanhamento.

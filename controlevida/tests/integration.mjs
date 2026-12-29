@@ -946,6 +946,68 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     await archiveAll(boot.records.filter(r=>['book','journal'].includes(r.kind)||[ler.id,meta.id,agua.id,alongar.id,avulsa.id,run.id].includes(r.id)));
     await json(await api('season',{stats_from:'2026-12-29',season_start:'2026-12-29'}));
   });
+  await t.test('tasks every N days, habits that tick themselves and the wish list',async()=>{
+    const today=(await get('bootstrap')).today, d=n=>new Date(Date.parse(today+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+    const json=async res=>{assert.equal(res.status,200);return (await res.json()).data;};
+    const fresh=async id=>(await get('bootstrap')).records.find(r=>r.id===id);
+    // Cai neste dia? Dar folga só funciona num dia em que a coisa cai; desfaz em seguida.
+    const cai=async(id,day)=>{const r=await fresh(id);const res=await api('reschedule',{id,revision:r.revision,from:day,to:''});if(res.status!==200)return false;const now=await fresh(id);await json(await api('reschedule',{id,revision:now.revision,from:day,undo:true}));return true;};
+
+    // A cada 4 dias: conta desde a última vez feita.
+    let barba=await json(await api('save',{kind:'task',title:'Barba',day:today,details:{recurrence:'interval',interval_days:4}}));
+    assert.deepEqual([barba.details.recurrence,barba.details.interval_days],['interval',4]);
+    assert.equal((await api('save',{kind:'task',title:'Errada',day:today,details:{recurrence:'interval',interval_days:0}})).status,400);
+    assert.equal(await cai(barba.id,today),true,'a new one starts on its first day');
+    assert.equal(await cai(barba.id,d(1)),false);
+    assert.equal(await cai(barba.id,d(4)),true,'and is projected every 4 days from there');
+    barba=await fresh(barba.id);
+    barba=await json(await api('mark',{id:barba.id,revision:barba.revision,day:today,done:true}));
+    assert.equal(await cai(barba.id,d(3)),false);
+    assert.equal(await cai(barba.id,d(4)),true,'done today, the next one is in 4 days');
+    assert.equal(await cai(barba.id,d(8)),true);
+    // Atrasada: fica para hoje, e os dias que passaram não viram falta.
+    const velha=await json(await api('save',{kind:'task',title:'Limpar cozinha',day:d(-10),details:{recurrence:'interval',interval_days:7}}));
+    assert.equal(await cai(velha.id,today),true,'an overdue one is due today');
+    assert.equal(await cai(velha.id,d(-3)),false,'days gone by do not pile up');
+    assert.equal(await cai(velha.id,d(7)),true);
+    assert.equal(await cai(velha.id,d(4)),false);
+
+    // Hábitos que se marcam sozinhos.
+    assert.equal((await api('save',{kind:'habit',title:'X',day:'',details:{recurrence:'daily',auto:'magia'}})).status,400);
+    await json(await api('fit_save',{targets:{protein_g:0,water_ml:2000}}));
+    const agua=await json(await api('save',{kind:'habit',title:'Tomar 2L',day:'',details:{recurrence:'daily',auto:'agua'}}));
+    const mexer=await json(await api('save',{kind:'habit',title:'Exercícios',day:'',details:{recurrence:'daily',auto:'treino'}}));
+    const limpo=await json(await api('save',{kind:'habit',title:'Zero delivery',day:'',details:{recurrence:'daily',auto:'sem_besteira'}}));
+    assert.equal(agua.details.auto,'agua');
+    await json(await api('water',{day:today,ml:1000}));
+    assert.equal((await fresh(agua.id)).details.completed_dates.includes(today),false,'half the water is not the goal');
+    await json(await api('water',{day:today,ml:2000}));
+    assert.equal((await fresh(agua.id)).details.completed_dates.includes(today),true,'the water goal ticks the habit');
+    assert.equal((await fresh(mexer.id)).details.completed_dates.includes(today),false);
+    const corrida=await json(await api('run_log',{km:3,seconds:1200}));
+    assert.equal((await fresh(mexer.id)).details.completed_dates.includes(today),true,'a run today ticks the exercise habit');
+    assert.deepEqual((await fresh(limpo.id)).details.completed_dates,[],'no meal logged: nothing to conclude');
+    const almoco=await json(await api('save',{kind:'meal',title:'Arroz e frango',day:d(-1),details:{meal:'almoco'}}));
+    assert.deepEqual((await fresh(limpo.id)).details.completed_dates,[d(-1)],'a closed day with meals and no junk ticks it; today stays open');
+    // "Não fiz" é respeitado: o automático não passa por cima.
+    let l=await fresh(agua.id);
+    l=await json(await api('mark',{id:l.id,revision:l.revision,day:today,missed:true}));
+    await get('bootstrap');
+    assert.equal((await fresh(agua.id)).details.completed_dates.includes(today),false,'a day marked as not done stays that way');
+
+    // Desejos.
+    assert.equal((await api('save',{kind:'wish',title:'Fone',day:'',details:{url:'javascript:alert(1)'}})).status,400);
+    let fone=await json(await api('save',{kind:'wish',title:'Fone',day:'',details:{price_cents:30000,saved_cents:5000,url:'https://example.com/fone'}}));
+    assert.deepEqual([fone.day,fone.details.price_cents,fone.details.saved_cents,fone.status],['',30000,5000,'open']);
+    fone=await json(await api('mark',{id:fone.id,revision:fone.revision,day:today,done:true}));
+    assert.deepEqual([fone.status,fone.details.completed_at],['done',today]);
+    fone=await json(await api('save',{id:fone.id,revision:fone.revision,kind:'wish',title:'Fone novo',day:'',details:{price_cents:35000}}));
+    assert.deepEqual([fone.details.saved_cents,fone.details.url,fone.details.completed_at],[5000,'https://example.com/fone',today],'editing keeps what the form did not send');
+
+    await json(await api('water',{day:today,ml:0}));
+    await json(await api('fit_save',{targets:{protein_g:0,water_ml:0}}));
+    await archiveAll([barba,velha,agua,mexer,limpo,corrida,almoco,fone]);
+  });
   await t.test('the game layer: a 60-day challenge counts kept days, goals have milestones and a pace',async()=>{
     let water=(await(await api('save',{kind:'habit',title:'Água 2L',day:'2026-11-01',details:{recurrence:'daily',area:'corpo'}})).json()).data;
     let read=(await(await api('save',{kind:'habit',title:'Ler',day:'2026-11-01',details:{recurrence:'daily',area:'mente'}})).json()).data;
@@ -1098,6 +1160,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     boot=await get('bootstrap');
     assert.deepEqual([boot.settings.fit.targets.protein_g,boot.settings.fit.routines[0].name,boot.settings.budgets.Lazer,boot.settings.modules_off,boot.settings.categories,boot.settings.vacation.from],[150,'Ficha A',30000,['dinheiro'],['Casa','Lazer'],'2027-02-01']);
     r1=await rode([['livros',{acao:'salvar',title:'Duna',author:'Herbert',pages:50}],['livros',{acao:'listar'}],['diario',{acao:'registrar',text:'Li um pouco',rating:4}],['diario',{acao:'listar'}],['dia_minimo',{}],['registrar_corrida',{km:3,seconds:1200}]]);
+    { const w=await rode([['desejos',{acao:'salvar',title:'Mochila',price_cents:20000}],['desejos',{acao:'listar'}]]); assert.equal(w.out[0].wish.price_cents,20000); assert.ok(w.out[1].wishes.some(x=>x.title==='Mochila'&&!x.bought)); const c=await rode([['desejos',{acao:'comprado',id:w.out[0].wish.id}]]); assert.equal(c.out[0].wish.bought,true); }
     assert.deepEqual([r1.out[0].book.title,r1.out[0].book.status,r1.out[0].book.has_pdf],['Duna','quero',false]);
     assert.ok(r1.out[1].books.some(b=>b.title==='Duna'));
     assert.deepEqual([r1.out[2].text,r1.out[2].rating],['Li um pouco',4]);

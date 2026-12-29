@@ -9,7 +9,7 @@ const themes = window.CV_THEMES;
 const themeNow = () => { const t=document.documentElement.dataset.theme||'padrao'; return themes[t]?t:'padrao'; };
 const applyTheme = t => window.cvTheme(t,true);
 // Módulos: partes do app que dá para desligar. Some da tela; os dados ficam guardados.
-const modules = {agenda:['Agenda','calendar-days','Semana, mês e tarefas sem dia'],assistente:['Assistente','sparkles','Conversa e memória'],treino:['Treino','dumbbell','Fichas, cargas e corrida'],alimentacao:['Alimentação','utensils','Refeições, cardápio, proteína e água'],dinheiro:['Dinheiro','wallet','Gastos, entradas e patrimônio'],metas:['Metas','target','Metas do ano e marcos'],recompensas:['Recompensas','gift','Loja de pontos'],roupas:['Guarda-roupa','shirt','Peças e looks'],notas:['Notas','notebook-pen','Notas e listas'],evolucao:['Evolução','camera','Foto da semana, peso e cintura'],livros:['Livros','book-open','Estante, páginas e PDFs'],diario:['Diário','pen-line','Uma linha e uma nota por dia']};
+const modules = {agenda:['Agenda','calendar-days','Semana, mês e tarefas sem dia'],assistente:['Assistente','sparkles','Conversa e memória'],treino:['Treino','dumbbell','Fichas, cargas e corrida'],alimentacao:['Alimentação','utensils','Refeições, cardápio, proteína e água'],dinheiro:['Dinheiro','wallet','Gastos, entradas e patrimônio'],metas:['Metas','target','Metas do ano e marcos'],recompensas:['Recompensas','gift','Loja de pontos'],roupas:['Guarda-roupa','shirt','Peças e looks'],notas:['Notas','notebook-pen','Notas e listas'],evolucao:['Evolução','camera','Foto da semana, peso e cintura'],livros:['Livros','book-open','Estante, páginas e PDFs'],diario:['Diário','pen-line','Uma linha e uma nota por dia'],desejos:['Desejos','heart','O que você quer comprar']};
 const modOn = k => !(S.settings?.modules_off||[]).includes(k);
 const viewOn = v => ({agenda:modOn('agenda'),chat:modOn('assistente'),money:modOn('dinheiro'),progress:modOn('evolucao'),fit:modOn('treino')||modOn('alimentacao')})[v]??true;
 
@@ -38,7 +38,7 @@ const statsFrom = () => S.settings.stats_from||'2026-12-29';
 const sinceNote = n => statsFrom()>shift(S.today,-n)?(statsFrom()>S.today?`Começa a contar em ${dayLabel(statsFrom())}.`:`Conta desde ${dayLabel(statsFrom())}.`):'';
 // Endereços antigos continuam abrindo a tela certa.
 const oldViews = {tasks:['agenda'],calendar:['agenda','agendaTab','mes'],finance:['money'],workouts:['fit'],meals:['fit'],notes:['you','youTab','notas']};
-const kinds = {task:['Tarefa','list-checks'],event:['Evento','calendar-days'],habit:['Hábito','circle-check'],transaction:['Lançamento','wallet'],workout:['Treino','dumbbell'],meal:['Refeição','utensils'],note:['Nota','notebook-pen'],goal:['Meta','flag'],reward:['Recompensa','gift'],memory:['Memória','brain'],session:['Treino feito','dumbbell'],measure:['Medida','ruler'],book:['Livro','book-open'],journal:['Diário','pen-line']};
+const kinds = {task:['Tarefa','list-checks'],event:['Evento','calendar-days'],habit:['Hábito','circle-check'],transaction:['Lançamento','wallet'],workout:['Treino','dumbbell'],meal:['Refeição','utensils'],note:['Nota','notebook-pen'],goal:['Meta','flag'],reward:['Recompensa','gift'],memory:['Memória','brain'],session:['Treino feito','dumbbell'],measure:['Medida','ruler'],book:['Livro','book-open'],journal:['Diário','pen-line'],wish:['Desejo','heart']};
 const quickKinds = ['task','event','habit','workout','meal','transaction','note','goal'];
 const feminine = ['task','meal','note','goal','reward','memory'];
 const mealNames = {cafe:'Café da manhã',almoco:'Almoço',lanche:'Lanche',jantar:'Jantar',outro:'Outra refeição'};
@@ -72,10 +72,20 @@ async function api(action, body, params={}) {
     if(res.status===401 && action!=='login') showLogin();
     throw new Error(data.error || 'Não foi possível concluir.');
   }
+  if(body!==undefined&&(action==='water'||action==='run_log'||(action==='save'&&['meal','workout','session'].includes(body.kind))||(action==='mark'&&find(body.id)?.kind==='workout')))autoSoon();
   return data.data;
 }
+// Hábito que se marca sozinho: busca de novo o que o servidor marcou e avisa.
+const autoHabits = () => S.records.filter(r=>r.kind==='habit'&&r.details.auto);
+const autoNames = {agua:'Quando a água bate a meta',treino:'Quando há treino ou corrida no dia',sem_besteira:'Quando o dia fecha sem besteira'};
+let autoTimer=0;
+function autoSoon() {
+  if(!autoHabits().length)return;
+  clearTimeout(autoTimer);
+  autoTimer=setTimeout(async()=>{const was=new Set(autoHabits().filter(r=>done(r,S.today)).map(r=>r.id));try{await refresh(true);}catch{return;}const now=autoHabits().filter(r=>done(r,S.today)&&!was.has(r.id));if(now.length)toast(`${now.map(r=>r.title).join(', ')}: marcado sozinho.`);},700);
+}
 function showLogin() { S.records=[]; S.side=[]; S.chat=null; S.user=null; $('#shell').hidden=true; $('#boot').hidden=true; $('#login').hidden=false; $('#main').replaceChildren(); $('#chat-side').replaceChildren(); icons(); }
-const sideKinds = ['memory','reward','snapshot','session','measure','book','journal'];
+const sideKinds = ['memory','reward','snapshot','session','measure','book','journal','wish'];
 async function refresh(quiet) {
   if(!quiet)status('saving');
   try {
@@ -100,6 +110,16 @@ const missed = (r,day=S.day) => repeats(r) && (r.details.missed_dates||[]).inclu
 const closed = (r,day=S.day) => done(r,day) || missed(r,day);
 // A day moved away (or taken off) leaves; the day it moved to joins. Same rule as cv_due.
 const moved = (r,day) => { const m=r.details.moves||{}; return Object.values(m).includes(day) ? true : (day in m ? false : null); };
+// A cada X dias: conta desde a última vez feita. Atrasou, fica para hoje; o que passou só conta se foi feito.
+const intervalDue = (r,day) => {
+  const d=r.details, n=Math.max(1,d.interval_days||7), dates=d.completed_dates||[];
+  if(dates.includes(day))return true;
+  if(day<S.today)return false;
+  let last=''; for(const x of dates)if(x<day&&x>last)last=x;
+  let next=last?shift(last,n):(r.day||(r.created_at||S.today).slice(0,10));
+  if(next<S.today)next=S.today;
+  return day>=next&&between(next,day)%n===0;
+};
 const due = (r,day=S.day) => {
   const mv=moved(r,day); if(mv!==null) return mv;
   if(r.day && r.day>day) return false;
@@ -108,6 +128,7 @@ const due = (r,day=S.day) => {
   if(d.recurrence==='daily') return true;
   if(d.recurrence==='weekly') return (d.weekdays||[]).includes(weekday(day));
   if(d.recurrence==='monthly') return Number(day.slice(-2))===d.month_day;
+  if(d.recurrence==='interval') return intervalDue(r,day);
   return !r.day || r.day===day || (r.kind==='task' && r.day<day && !done(r,day));
 };
 const onBoardDay = (r,day) => repeats(r) ? due(r,day) : r.day===day;
@@ -159,6 +180,8 @@ function meta(r,day) {
   if(r.kind==='workout'){bits.push(activities[d.activity]);if(d.duration_min)bits.push(`${d.duration_min} min`);}
   if(r.kind==='task'){bits.push(areas[d.area]||'Pessoal');if(d.priority==='alta')bits.push('Prioridade alta');}
   if(r.kind==='event'&&d.location)bits.push(d.location);
+  if(d.recurrence==='interval')bits.push(d.interval_days===1?'todo dia':`a cada ${d.interval_days} dias`);
+  if(d.auto)bits.push('marca sozinho');
   if(Object.values(d.moves||{}).includes(day))bits.push(`veio de ${days[weekday(Object.keys(d.moves).find(k=>d.moves[k]===day))-1].toLowerCase()}`);
   return bits;
 }
@@ -273,7 +296,7 @@ const deadline = day => { const n=between(S.today,day); return n===0?'é hoje':n
 const dayEntries = day => [...records('event').filter(r=>r.day===day),...records('task').filter(r=>onBoardDay(r,day)),...records('workout').filter(r=>onBoardDay(r,day))].sort(byTime);
 // O que saiu deste dia por uma troca: fica o rastro, com desfazer.
 // Só o que mora na agenda: tarefas e treinos. Hábito de folga não aparece aqui; hábito tem a tela dele.
-const movedAway = day => [...records('task'),...records('workout')].filter(r=>day in (r.details.moves||{}));
+const movedAway = day => [...records('task'),...records('workout')].filter(r=>day in (r.details.moves||{})&&!(r.details.recurrence==='interval'&&r.details.moves[day]===''&&day>S.today));
 // O que saiu do dia fica apagado. Folga que já chegou ganha um ok: quem fez mesmo assim marca, e o dia volta a contar.
 // Folga de férias ou de dia mínimo não tem desfazer aqui (isso é em Ajustes ou no aviso do Hoje); a que foi posta à mão tem um ícone discreto.
 const awayLine = (r,day) => { const to=r.details.moves[day], auto=!to&&[...(r.details.vacation_days||[]),...(r.details.minimal_days||[])].includes(day);
@@ -681,6 +704,15 @@ function lojaTab() {
   const suggest=[].filter(([t])=>!list.some(r=>r.title.toLowerCase()===t.toLowerCase()));
   return `<div class="two"><div><section class="card wallet"><p class="label">Seu saldo</p><p class="wallet-num">${num(w.balance)}<span>pontos</span></p>${waiting?`<p class="muted small">A carteira abre em ${dayLabel(w.season_start)} de ${w.season_start.slice(0,4)}. Até lá os pontos valem para a meta da semana.</p>`:`<dl class="pair"><div><dt>Ganhos</dt><dd>${num(w.earned)}</dd></div><div><dt>Bônus de semana</dt><dd>${num(w.bonus)}</dd></div><div><dt>Trocados</dt><dd>${num(w.spent)}</dd></div></dl>`}</section></div><section class="group"><header class="group-head"><h2>Recompensas</h2>${iconButton('plus','Nova recompensa','data-new="reward"')}</header>${list.map(r=>{const price=r.details.price,left=price-w.balance;return `<article class="card reward ${left<=0?'ready':''}"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${num(price)} pontos</small></button>${left<=0?`<button type="button" class="primary compact" data-redeem="${r.id}">Trocar</button>`:`<span class="left">faltam ${num(left)}</span>`}${bar(clamp(w.balance/price),left<=0?'green':'volt')}</article>`;}).join('')||'<div class="empty"><p>Ponto vira coisa de verdade. O que você quer ganhar?</p></div>'}${suggest.length?`<div class="chips">${suggest.map(([t,p])=>`<button type="button" class="chip" data-suggest="${t}" data-price="${p}">${icon('plus')}${t}, ${num(p)}</button>`).join('')}</div>`:''}</section>${w.history.length?card('Já foi seu',w.history.map(h=>`<div class="trophy">${icon('gift')}<span class="row-main"><strong>${esc(h.title)}</strong><small>${dayLabel(h.day)}, ${num(h.price)} pontos</small></span></div>`).join('')):''}</div>`;
 }
+// Lista de desejos: o que quero comprar, quanto custa e quanto já guardei. Só acompanhamento.
+function desejosTab() {
+  const all=side('wish'), open=all.filter(r=>r.status!=='done').sort((a,b)=>(a.details.price_cents||0)-(b.details.price_cents||0)), got=all.filter(r=>r.status==='done').sort((a,b)=>(b.details.completed_at||'').localeCompare(a.details.completed_at||''));
+  const total=open.reduce((n,r)=>n+(r.details.price_cents||0),0), saved=open.reduce((n,r)=>n+Math.min(r.details.saved_cents||0,r.details.price_cents||Infinity),0);
+  const tile=r=>{const d=r.details,p=d.price_cents||0,sv=d.saved_cents||0,left=p-sv,ready=p>0&&left<=0;
+    return `<article class="card wish ${ready?'ready':''}"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${p?currency(p):'Sem preço'}${p&&sv?` · guardei ${currency(sv)}`:''}</small></button>${p?`<span class="left">${ready?'dá para comprar':`faltam ${currency(left)}`}</span>`:''}${p?bar(clamp(sv/p),ready?'green':'volt'):''}<footer class="wish-tools"><button type="button" class="chip" data-wish-done="${r.id}">${icon('check')}Comprei</button>${modOn('recompensas')?`<button type="button" class="chip" data-wish-reward="${r.id}">${icon('gift')}Virar recompensa</button>`:''}${d.url?`<a class="chip" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}Abrir</a>`:''}</footer></article>`;};
+  return `<div class="two"><div><section class="card wallet"><p class="label">Na lista</p><p class="wallet-num wish-num">${currency(total)}</p><dl class="pair"><div><dt>Desejos</dt><dd>${open.length}</dd></div><div><dt>Guardado</dt><dd>${currency(saved)}</dd></div><div><dt>Falta</dt><dd>${currency(Math.max(0,total-saved))}</dd></div></dl></section>${got.length?card('Já comprei',got.map(r=>`<div class="trophy">${icon('heart')}<button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong><small>${r.details.completed_at?dayLabel(r.details.completed_at):''}${r.details.price_cents?`, ${currency(r.details.price_cents)}`:''}</small></button>${iconButton('undo-2','Voltar para a lista',`data-wish-done="${r.id}"`)}</div>`).join('')):''}</div><section class="group"><header class="group-head"><h2>Desejos</h2>${iconButton('plus','Novo desejo','data-new="wish"')}</header>${open.map(tile).join('')||empty('O que você anda querendo? Anote com o preço e acompanhe.','wish')}</section></div>`;
+}
+async function wishDone(id) { const r=find(id); if(!r)return; const saved=await api('mark',{id,revision:r.revision,day:S.today,done:r.status!=='done'}); swap(saved); render(); toast(saved.status==='done'?'Comprado. Saiu da lista.':'Voltou para a lista.'); }
 const listLine = /^\s*(?:[-*]\s*)?\[( |x)\]\s+(.*)$/i;
 function noteBody(r) {
   return (r.details.notes||'').split('\n').map((l,i)=>{const m=l.match(listLine);return m?`<button type="button" class="todo ${m[1]!==' '?'on':''}" data-todo="${r.id}" data-line="${i}" aria-pressed="${m[1]!==' '}"><i>${icon('check')}</i>${esc(m[2])}</button>`:l.trim()?`<p>${esc(l)}</p>`:'';}).join('');
@@ -811,10 +843,10 @@ async function addPieces(files) {
   toast(bad?`${plural(ok,'peça guardada','peças guardadas')}, ${files.length-ok} não: ${bad}`:plural(ok,'peça guardada','peças guardadas')+(cat?` em ${catOptions()[cat]}.`:'.'));
 }
 function youView() {
-  const list=[['progresso','Progresso'],['metas','Metas','metas'],['loja','Recompensas','recompensas'],['roupas','Roupas','roupas'],['livros','Livros','livros'],['diario','Diário','diario'],['notas','Notas','notas'],['memoria','Memória','assistente'],['temas','Temas']].filter(x=>!x[2]||modOn(x[2]));
+  const list=[['progresso','Progresso'],['metas','Metas','metas'],['loja','Recompensas','recompensas'],['roupas','Roupas','roupas'],['livros','Livros','livros'],['diario','Diário','diario'],['desejos','Desejos','desejos'],['notas','Notas','notas'],['memoria','Memória','assistente'],['temas','Temas']].filter(x=>!x[2]||modOn(x[2]));
   if(!list.some(x=>x[0]===S.youTab))S.youTab='progresso';
   const needs=['progresso','metas'].includes(S.youTab);
-  const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,roupas:roupasTab,livros:livrosTab,diario:diarioTab,notas:notasTab,memoria:memoriaTab,temas:temasTab}[S.youTab]();
+  const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,roupas:roupasTab,livros:livrosTab,diario:diarioTab,desejos:desejosTab,notas:notasTab,memoria:memoriaTab,temas:temasTab}[S.youTab]();
   const links=`${iconButton('history','Histórico','data-view="history"')}${iconButton('settings-2','Ajustes','data-view="settings"')}`;
   return `<header class="top you-top"><img src="/controlevida/assets/icons/icon-192.png" alt="" width="56" height="56"><div class="top-title"><h1>${esc(S.user.name)}</h1><p>${num(S.wallet?.balance||0)} pontos</p></div><div class="top-side">${links}</div></header>${tabs('you-tab',S.youTab,list)}${body}`;
 }
@@ -1443,7 +1475,7 @@ function openEditor(kind,id,defaults={}) {
   const r=id?find(id):null, d=r?.details||{};
   S.editing={kind,id,revision:r?.revision,on:defaults.on};
   $('#editor-title').textContent=`${r?'Editar':feminine.includes(kind)?'Nova':'Novo'} ${kinds[kind][0].toLowerCase()}`;
-  const labels={meal:'O que você comeu?',transaction:'Descrição',memory:'O que ele deve lembrar',reward:'O que você quer ganhar'}, value=r?.day??defaults.day, focus=r?'':'autofocus';
+  const labels={wish:'O que você quer',meal:'O que você comeu?',transaction:'Descrição',memory:'O que ele deve lembrar',reward:'O que você quer ganhar'}, value=r?.day??defaults.day, focus=r?'':'autofocus';
   let f=input('title',labels[kind]||'Título','text',r?.title||defaults.title||'',`maxlength="200" ${focus} ${kind==='transaction'?'placeholder="Opcional: sem descrição, usamos a categoria"':'required'}`);
   if(kind==='transaction')f+=`${choice('direction','Tipo',{expense:'Saída',income:'Entrada'},d.direction||'expense')}<div class="form-grid">${input('amount','Valor (R$)','text',d.amount_cents?(d.amount_cents/100).toFixed(2).replace('.',','):'','required inputmode="decimal"')}${input('month','Mês','month',r?r.day.slice(0,7):S.month,'required')}</div><label>Categoria<input name="category" list="categories" value="${esc(d.category||'Outros')}" maxlength="80" required><datalist id="categories">${S.settings.categories.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>`;
   if(kind==='goal') {
@@ -1451,12 +1483,14 @@ function openEditor(kind,id,defaults={}) {
     f+=`${choice('scope','Tamanho',{ano:'Meta do ano',objetivo:'Objetivo'},scope)}<div data-when="ano" ${scope==='ano'?'':'hidden'}>${select('goal_year','Ano',Object.fromEntries(years.map(n=>[n,n])),pick)}</div><div data-when="objetivo" ${scope==='ano'?'hidden':''}>${input('day','Prazo','date',scope==='ano'?'':value||'')}</div><fieldset class="stones-edit"><legend>Marcos no caminho</legend><div id="stone-rows">${(d.milestones||[]).map(stoneRow).join('')}</div><button type="button" class="text-button" data-stone-add>${icon('plus')}Marco</button></fieldset>${records('habit').length?`<fieldset class="checks"><legend>Hábitos que levam até ela</legend>${inOrder(records('habit')).map(h=>`<label><input type="checkbox" name="habit_ids" value="${h.id}" ${(d.habit_ids||[]).includes(h.id)?'checked':''}><span>${esc(h.title)}</span></label>`).join('')}</fieldset>`:''}`;
   }
   if(kind==='goal')f+=`<fieldset class="goal-number"><legend>Tem um número? (opcional)</legend><div class="form-grid three">${input('target','Meta','number',d.target||'','min="0" max="1000000" placeholder="6"')}${input('unit','De quê','text',d.unit||'','maxlength="30" placeholder="livros"')}${input('count','Já fiz','number',d.count||0,'min="0" max="1000000"')}</div></fieldset>`;
+  if(kind==='wish')f+=`<div class="form-grid">${input('wish_price','Preço (R$)','text',d.price_cents?(d.price_cents/100).toFixed(2).replace('.',','):'','inputmode="decimal" placeholder="Opcional"')}${input('wish_saved','Já guardei (R$)','text',d.saved_cents?(d.saved_cents/100).toFixed(2).replace('.',','):'','inputmode="decimal" placeholder="Opcional"')}</div>${input('url','Link','url',d.url||'','maxlength="500" placeholder="https://"')}`;
   if(kind==='reward')f+=input('price','Preço em pontos','number',d.price||600,'min="1" max="1000000" required')+'<p class="muted small">Uma semana boa rende uns 600 pontos.</p>';
   if(['task','habit','workout'].includes(kind)) {
     const rec=d.recurrence||(kind==='habit'?'daily':'once'), start=value??(!r&&kind!=='habit'?S.day:'');
-    f+=`${choice('recurrence','Repete',{once:'Uma vez',daily:'Todo dia',weekly:'Semana',monthly:'Mês'},rec)}<fieldset class="weekdays" data-when="weekly" ${rec==='weekly'?'':'hidden'}><legend>Dias da semana</legend><div>${days.map((name,i)=>`<label><input type="checkbox" name="weekdays" value="${i+1}" ${(d.weekdays||[]).includes(i+1)?'checked':''}><span>${name}</span></label>`).join('')}</div></fieldset><div data-when="monthly" ${rec==='monthly'?'':'hidden'}>${input('month_day','Dia do mês','number',d.month_day||1,'min="1" max="31"')}</div><div class="form-grid">${input('day',rec==='once'?'Dia':'A partir de','date',start)}${input('time','Horário','time',d.time||'')}</div>`;
+    f+=`${choice('recurrence','Repete',{once:'Uma vez',daily:'Todo dia',weekly:'Semana',monthly:'Mês',interval:'A cada'},rec)}<div data-when="interval" ${rec==='interval'?'':'hidden'}>${input('interval_days','A cada quantos dias','number',d.interval_days||7,'min="1" max="365"')}<p class="muted small">Conta desde a última vez que você fez. Se atrasar, fica para hoje e a próxima se ajusta.</p></div><fieldset class="weekdays" data-when="weekly" ${rec==='weekly'?'':'hidden'}><legend>Dias da semana</legend><div>${days.map((name,i)=>`<label><input type="checkbox" name="weekdays" value="${i+1}" ${(d.weekdays||[]).includes(i+1)?'checked':''}><span>${name}</span></label>`).join('')}</div></fieldset><div data-when="monthly" ${rec==='monthly'?'':'hidden'}>${input('month_day','Dia do mês','number',d.month_day||1,'min="1" max="31"')}</div><div class="form-grid">${input('day',rec==='once'?'Dia':'A partir de','date',start)}${input('time','Horário','time',d.time||'')}</div>`;
     if(kind==='workout')f+=`<div class="form-grid">${select('activity','Atividade',activities,d.activity||'forca')}${input('duration_min','Minutos','number',d.duration_min||'','min="0" max="1440"')}</div><div class="form-grid">${input('distance_km','Distância (km)','text',d.distance_m?dec(d.distance_m/1000):'','inputmode="decimal" placeholder="Corrida, caminhada"')}${fit().routines.length?select('routine','Ficha de força',{'':'Nenhuma',...Object.fromEntries(fit().routines.map(x=>[x.id,esc(x.name)]))},d.routine||''):''}</div>`;
     f+=choice('weight','Quanto pesa',{leve:'Leve, 5',normal:'Normal, 10',pesado:'Pesado, 20'},d.weight||'normal');
+    if(kind==='habit')f+=select('auto','Marca sozinho',{'':'Não, eu marco',...autoNames},d.auto||'')+`<p class="muted small">Água usa a meta do Fit. Sem besteira marca no dia seguinte, se houver refeição registrada e nenhuma besteira.</p>`;
     if(kind==='habit')f+=choice('part','Parte do dia',{'':'Auto',manha:'Manhã',dia:'Dia',noite:'Noite'},d.part||'');
     f+=kind==='task'?`<div class="form-grid">${select('area','Área',areas,d.area||defaults.area||'pessoal')}${select('priority','Prioridade',{normal:'Normal',alta:'Alta',baixa:'Baixa'},d.priority||'normal')}</div>`:select('area','Área da vida',Object.fromEntries(Object.entries(lifeAreas).map(([k,v])=>[k,v[0]])),d.area||(kind==='workout'?'corpo':'pessoal'));
   }
@@ -1485,6 +1519,8 @@ async function saveEditor(event) {
     if('protein_g' in details)details.protein_g=Number(details.protein_g)||0;
     if('distance_km' in details){details.distance_m=Math.round(toNum(details.distance_km)*1000);delete details.distance_km;}
     if('month_day' in details)details.month_day=Number(details.month_day);
+    if('interval_days' in details)details.interval_days=Number(details.interval_days)||7;
+    if(kind==='wish'){for(const [k,to] of [['wish_price','price_cents'],['wish_saved','saved_cents']]){const v=String(details[k]||'').trim();details[to]=v?cents(v):0;delete details[k];}if(details.price_cents<0||details.saved_cents<0)throw new Error('Use valores positivos.');}
     if('price' in details)details.price=Number(details.price);
     if(kind==='meal')details.junk=fd.get('junk')==='on';
     if(kind==='goal') {
@@ -1614,6 +1650,7 @@ const actions = {
   accountAdd:()=>{$('#account-rows').insertAdjacentHTML('beforeend',accountRow());icons();$('input',$('#account-rows').lastElementChild).focus();},
   accountRemove:b=>b.closest('.account-row').remove(),
   challenge:challengeSheet, snapshot:snapshotSheet, statement:statementSheet,
+  wishDone:b=>wishDone(b.dataset.wishDone), wishReward:b=>openEditor('reward',null,{title:find(b.dataset.wishReward)?.title}),
   redeem:b=>redeemSheet(b.dataset.redeem), redeemYes:redeem,
   suggest:async b=>{S.side.push(await api('save',{kind:'reward',title:b.dataset.suggest,day:'',details:{price:Number(b.dataset.price)}}));render();},
   archive:b=>{if($('#note-sheet').open){S.paper=null;$('#note-sheet').close();}return b.dataset.on?deleteSheet(b.dataset.archive,b.dataset.on):archive(b.dataset.archive);},
