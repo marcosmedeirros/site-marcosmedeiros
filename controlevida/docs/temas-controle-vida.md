@@ -105,3 +105,9 @@ A pedido do dono, Suíço, Bento e Minimalista passaram a ser escuros; o Caderno
 - **Minimalista:** fundo `#0d0d0c`, tinta `#ededea`, sem cor.
 
 A base "sem brilho" (antes só `data-light`) agora vale também para esses três pelo nome do tema.
+
+## Hoje mais limpo
+
+- Os atalhos (tarefas sem dia, modo foco, semana inteira, dia difícil, retrospectiva) saíram do meio das listas e ficam juntos num bloco de botões (`.shortcuts`) no fim: depois do diário no celular, embaixo dos hábitos no PC.
+- O resumo "Semana passada" não fica mais no topo: vai para depois das listas no celular e para a coluna do placar no PC.
+- No PC, o número "X meta Y" embaixo do placar saiu, porque a pílula "Faltam X para a meta da semana" já diz o mesmo.

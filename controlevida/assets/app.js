@@ -238,17 +238,23 @@ function todayView() {
   const back=returnCard(), open=g.morning.filter(r=>!closed(r,day)), free=loose(), events=upcoming();
   const morning=group('Manhã',g.morning,day,`${open.length>1?`<button type="button" class="chip" data-routine="${day}">${icon('zap')}Fiz tudo</button>`:''}${iconButton('sliders-horizontal','Escolher a rotina da manhã','data-routine-edit')}`);
   const lists={habits:`${morning}${group('Durante o dia',g.middle,day)}${group('Noite',g.night,day)}`,work:group('Tarefas e treino',g.work,day)||(day===S.today?`<section class="group"><header class="group-head"><h2>Tarefas e treino</h2></header>${empty('Nada marcado para este dia.','task',`data-day="${day}"`)}</section>`:'')};
-  const tray=free.length&&!back?`<button type="button" class="line-link" data-view="agenda">${icon('inbox')}<span>${plural(free.length,'tarefa','tarefas')} sem dia para encaixar</span>${icon('chevron-right')}</button>`:'';
   const next=events.length?`<section class="group"><header class="group-head"><h2>Próximos</h2></header>${events.map(eventLine).join('')}</section>`:'';
   const title=day===S.today?'Hoje':day===shift(S.today,-1)?'Ontem':dayNames[weekday(day)-1];
   const add=`${iconButton('search','Buscar em tudo','data-search')}${iconButton('layout-dashboard','Painel: tudo numa tela','data-view="painel"')}${iconButton('plus','Novo registro','data-quick')}`;
-  const fresh=Number(S.today.slice(8))<=7&&shiftMonth(thisMonth(),-1)>=statsFrom().slice(0,7)?`<button type="button" class="line-link" data-go="you:progresso">${icon('party-popper')}<span>Retrospectiva de ${monthName(shiftMonth(thisMonth(),-1),false)}</span>${icon('chevron-right')}</button>`:'';
-  const foco=focusOptions().length&&day===S.today?`<button type="button" class="line-link" data-focus-open>${icon('timer')}<span>Modo foco: cronômetro numa tarefa</span>${icon('chevron-right')}</button>`:'';
+  // Atalhos: tudo o que é "ir para outro lugar" fica junto, num bloco só, depois das listas do dia.
+  const cuts=[
+    free.length&&!back?['data-view="agenda"','inbox','Sem dia',plural(free.length,'tarefa para encaixar','tarefas para encaixar')]:0,
+    focusOptions().length&&day===S.today?['data-focus-open','timer','Modo foco','Cronômetro numa tarefa']:0,
+    ['data-view="habits"','layout-grid','Semana inteira','Todos os hábitos'],
+    !minimalOn()&&minimalLine(day)?['data-minimal-open','life-buoy','Dia difícil?','Fazer só o mínimo']:0,
+    Number(S.today.slice(8))<=7&&shiftMonth(thisMonth(),-1)>=statsFrom().slice(0,7)?['data-go="you:progresso"','party-popper','Retrospectiva',`De ${monthName(shiftMonth(thisMonth(),-1),false)}`]:0
+  ].filter(Boolean);
+  const shortcuts=`<nav class="shortcuts" aria-label="Atalhos">${cuts.map(([attr,name,label,sub])=>`<button type="button" class="shortcut" ${attr}>${icon(name)}<span><b>${label}</b><small>${esc(sub)}</small></span></button>`).join('')}</nav>`;
   const center=`${vacationBanner()}${minimalOn()?minimalLine(day):''}${back}<div class="hero">${core(day)}<div class="hero-side">${weekStrip(day)}<div class="week-state">${weekState(day)}</div></div></div>`;
-  const week=`<button type="button" class="line-link" data-view="habits">${icon('layout-grid')}<span>Hábitos da semana inteira</span>${icon('chevron-right')}</button>${minimalOn()?'':minimalLine(day)}`, diary=journalCard(day);
+  const diary=journalCard(day);
   return wide.matches
-    ? `${head(title,shortDate(day),add)}${weekCard()}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}${foco}</div><div class="cockpit-core">${center}${focusGoal()}${next}${diary}${fresh}</div><div class="cockpit-right">${againG}${lists.habits}${week}</div></div>`
-    : `${head(title,shortDate(day),add)}${center}${weekCard()}${talk()}${againG}${lists.work}${tray}${foco}${lists.habits}${next}${diary}${week}${fresh}`;
+    ? `${head(title,shortDate(day),add)}<div class="cockpit"><div class="cockpit-left">${lists.work}</div><div class="cockpit-core">${center}${focusGoal()}${next}${weekCard()}${diary}</div><div class="cockpit-right">${againG}${lists.habits}${shortcuts}</div></div>`
+    : `${head(title,shortDate(day),add)}${center}${talk()}${againG}${lists.work}${lists.habits}${next}${weekCard()}${diary}${shortcuts}`;
 }
 // A partir de novembro, as metas do ano já são as do ano que vem.
 const goalYear = () => { const y=Number(S.today.slice(0,4)); return S.today.slice(5)>='11-01'?y+1:y; };
