@@ -78,3 +78,11 @@ O que nas telas é botão também se pede na conversa com o assistente (Assisten
 Como funciona por dentro: a foto anexada fica 7 dias em `data_dir/anexos` (a original e uma cópia menor), só para o dono logado. A cópia menor é a que vai para a API do Claude, junto da conversa do dia; a original é a que vira a peça, o look ou a foto de evolução. A mensagem guardada só aponta para a foto. Essas ferramentas existem só no chat do app (`server/chattools.php`), não no conector MCP, porque dependem da foto anexada. Código compartilhado com as telas: `server/media.php`.
 
 Ficou de fora do chat: importar extrato do Nubank (arquivo CSV), ligar lembretes no celular (depende do aparelho) e o Quadro.
+
+## Painel, lista de compras, foco, retrospectiva e pontos em dobro
+
+- **Painel** (`#painel`): tudo numa tela, em blocos. No PC fica no menu lateral; no celular, no ícone de grade ao lado do + em Hoje. O botão de ajuste escolhe quais blocos aparecem e a ordem; fica guardado na conta (`settings.panel`). Substitui o Quadro, que saiu dos menus (os cartões antigos continuam guardados).
+- **Lista de compras** (Fit → Alimentação): uma lista só, que vai sendo riscada. "Puxar do cardápio" traz os ingredientes dos pratos da semana. Mora em `settings.fit.shopping`; ação `shopping` da API e ferramenta `lista_de_compras` do chat.
+- **Modo foco**: cronômetro de 15, 25 ou 50 minutos preso a uma tarefa, hábito ou treino. No fim, os minutos ficam em `details.focus[dia]` e rendem 1 ponto a cada 5 minutos, até 10 por coisa no dia. Parar antes de 5 minutos não conta. O cronômetro só roda com o app aberto; se o app fechar, o tempo é creditado quando abrir de novo.
+- **Retrospectiva do mês** (Você → Progresso): pontos, hábito mais firme, maior sequência, treinos, km, tarefas, foco, dias sem besteira, peso e dinheiro, com botão de salvar como imagem. Só conta do começo da contagem para cá.
+- **Não falhe duas vezes**: hábito que não foi feito na última vez em que caía aparece no topo de Hoje e vale em dobro. É bônus: não aumenta o possível nem a meta da semana. Só olha do começo da contagem para cá.

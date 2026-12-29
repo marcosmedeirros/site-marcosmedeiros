@@ -11,7 +11,7 @@ const CV_FIT_MENU_MEALS = ['almoco', 'jantar'];
 function cv_fit(string $user, ?array $settings = null): array {
     $f = ($settings ?? cv_settings($user))['fit'] ?? [];
     return ['routines' => $f['routines'] ?? [], 'favorites' => $f['favorites'] ?? [], 'menu' => (object)($f['menu'] ?? []), 'dishes' => (object)($f['dishes'] ?? []),
-        'targets' => ($f['targets'] ?? []) + ['protein_g' => 0, 'water_ml' => 0], 'water' => (object)($f['water'] ?? []), 'run' => $f['run'] ?? null, 'rest_s' => $f['rest_s'] ?? 90];
+        'targets' => ($f['targets'] ?? []) + ['protein_g' => 0, 'water_ml' => 0], 'water' => (object)($f['water'] ?? []), 'run' => $f['run'] ?? null, 'rest_s' => $f['rest_s'] ?? 90, 'shopping' => $f['shopping'] ?? []];
 }
 
 // Salva só as partes enviadas; o resto fica como estava.
@@ -69,6 +69,43 @@ function cv_fit_save(string $user, array $in): array {
     }
     $s['fit'] = $f; cv_save_settings($user, $s);
     return cv_fit($user, $s);
+}
+
+// Lista de compras: uma lista só, que vai sendo riscada. Pode puxar os ingredientes do cardápio da semana.
+function cv_shopping(string $user, array $in): array {
+    $s = cv_settings($user); $items = $s['fit']['shopping'] ?? []; $missing = [];
+    $key = fn(string $t) => mb_strtolower(trim($t));
+    $find = function ($ref) use (&$items, $key) { $ref = (string)$ref; foreach ($items as $i => $x) if ($x['id'] === $ref || $key($x['text']) === $key($ref)) return $i; return null; };
+    $list = function (string $name) use ($in): array { $v = $in[$name] ?? []; if (is_string($v)) $v = [$v]; if (!is_array($v) || count($v) > 80) cv_fail('Lista inválida.'); return $v; };
+    $add = $list('add');
+    if (!empty($in['from_menu'])) {
+        $from = cv_day(($in['week_of'] ?? '') !== '' ? $in['week_of'] : date('Y-m-d'));
+        $monday = date('Y-m-d', strtotime($from . ' -' . ((int)date('N', strtotime($from)) - 1) . ' days'));
+        $seen = [];
+        for ($i = 0; $i < 7; $i++) foreach (CV_FIT_MENU_MEALS as $m) {
+            $dish = trim((string)($s['fit']['menu'][date('Y-m-d', strtotime("$monday +$i days"))][$m] ?? ''));
+            if ($dish === '' || isset($seen[$key($dish)])) continue;
+            $seen[$key($dish)] = true;
+            $ing = $s['fit']['dishes'][mb_strtolower($dish)] ?? '';
+            if ($ing === '') { $missing[] = $dish; continue; }
+            foreach (preg_split('/[,;\n]/', $ing) as $part) if (trim($part) !== '') $add[] = trim($part);
+        }
+        if (!$seen) cv_fail('Planeje o cardápio da semana primeiro.');
+    }
+    foreach ($add as $text) {
+        $text = cv_text(is_string($text) ? $text : '', 80); if ($text === '') continue;
+        $text = mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
+        $i = $find($text);
+        if ($i !== null) $items[$i]['done'] = false; else $items[] = ['id' => substr(cv_id(), 0, 10), 'text' => $text, 'done' => false];
+    }
+    foreach (['check' => true, 'uncheck' => false] as $name => $state) foreach ($list($name) as $ref) { $i = $find($ref); if ($i !== null) $items[$i]['done'] = $state; }
+    if (isset($in['toggle'])) { $i = $find($in['toggle']); if ($i !== null) $items[$i]['done'] = !$items[$i]['done']; }
+    foreach ($list('remove') as $ref) { $i = $find($ref); if ($i !== null) array_splice($items, $i, 1); }
+    if (!empty($in['clear_done'])) $items = array_values(array_filter($items, fn($x) => !$x['done']));
+    if (!empty($in['clear_all'])) $items = [];
+    if (count($items) > 200) cv_fail('A lista chegou em 200 itens. Limpe o que já comprou.');
+    $s['fit']['shopping'] = array_values($items); cv_save_settings($user, $s);
+    return ['items' => $s['fit']['shopping'], 'missing' => $missing];
 }
 
 // Água do dia, em ml: a tela manda o total, não o copo.

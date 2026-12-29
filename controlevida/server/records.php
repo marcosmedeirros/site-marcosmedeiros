@@ -93,6 +93,8 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
         // Dias trocados de um compromisso que se repete: só cv_reschedule muda.
         if (!empty($old['moves'])) $out['moves'] = $old['moves'];
+        // Minutos de foco por dia: só cv_focus muda.
+        if (!empty($old['focus'])) $out['focus'] = $old['focus'];
         // Último dia de algo que se repete: dali em diante para, e o que passou fica.
         $until = cv_day(array_key_exists('until', $d) ? $d['until'] : ($old['until'] ?? ''), true);
         if ($until !== '') $out['until'] = $until;

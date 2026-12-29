@@ -773,7 +773,74 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.deepEqual([nw.latest.cash_cents,nw.latest.invested_cents,nw.latest.total_cents],[335000,1200000,1535000]);
     await api('season',{season_start:'2026-12-29'});
     await archiveAll([habit,pizza,fact,meal,snap]);
-  });  await t.test('the game layer: a 60-day challenge counts kept days, goals have milestones and a pace',async()=>{
+  });  await t.test('bonus points for coming back and for focus, the shopping list, the month in review and the panel',async()=>{
+    const today=(await get('bootstrap')).today, d=n=>new Date(Date.parse(today+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+    const json=async res=>{assert.equal(res.status,200);return (await res.json()).data;};
+    const todayPts=async()=>(await get('score')).today.earned;
+    await json(await api('season',{stats_from:d(-10),season_start:d(-10)}));
+    let h=await json(await api('save',{kind:'habit',title:'Ler dez páginas',day:d(-5),details:{recurrence:'daily',weight:'normal'}}));
+    const pts0=await todayPts();
+    // Ontem ficou sem fazer: hoje vale em dobro. Com ontem feito, volta ao normal.
+    h=await json(await api('mark',{id:h.id,revision:h.revision,day:today,done:true}));
+    assert.equal(await todayPts()-pts0,20,'coming back after a miss is worth double');
+    h=await json(await api('mark',{id:h.id,revision:h.revision,day:d(-1),done:true}));
+    assert.equal(await todayPts()-pts0,10,'and a kept run is worth the usual');
+    // Antes do começo da contagem nada vale em dobro.
+    await json(await api('season',{stats_from:today}));
+    h=await json(await api('mark',{id:h.id,revision:h.revision,day:d(-1),done:false}));
+    assert.equal(await todayPts()-pts0,10,'misses from before the start are not held against today');
+    await json(await api('season',{stats_from:d(-10)}));
+    assert.equal(await todayPts()-pts0,20);
+    // Foco: 1 ponto a cada 5 minutos, até 10 por coisa no dia; a carteira recebe junto.
+    let out=await json(await api('focus',{id:h.id,minutes:27}));
+    assert.equal(out.record.details.focus[today],27);
+    assert.equal(out.score.today.earned-pts0,25);
+    const walletBefore=out.wallet.earned;
+    out=await json(await api('focus',{id:h.id,minutes:40}));
+    assert.equal(out.record.details.focus[today],67);
+    assert.equal(out.score.today.earned-pts0,30,'the focus bonus stops at ten');
+    assert.equal(out.wallet.earned-walletBefore,5);
+    assert.ok(out.score.possible>=out.score.target,'bonus never raises what was possible');
+    h=await json(await api('save',{id:h.id,revision:out.record.revision,kind:'habit',title:'Ler dez páginas',day:h.day,details:{recurrence:'daily',weight:'normal'}}));
+    assert.equal(h.details.focus[today],67,'editing keeps the minutes');
+    const nota=await json(await api('save',{kind:'note',title:'solta',details:{notes:'x'}}));
+    assert.equal((await api('focus',{id:nota.id,minutes:10})).status,400);
+    assert.equal((await api('focus',{id:h.id,minutes:0})).status,400);
+    // Lista de compras
+    let shop=await json(await api('shopping',{add:['arroz','Feijão','ARROZ','']}));
+    assert.deepEqual(shop.items.map(x=>[x.text,x.done]),[['Arroz',false],['Feijão',false]]);
+    shop=await json(await api('shopping',{toggle:shop.items[0].id}));
+    assert.equal(shop.items[0].done,true);
+    shop=await json(await api('shopping',{add:['arroz']}));
+    assert.deepEqual(shop.items.map(x=>x.done),[false,false],'adding a bought item again puts it back on the list');
+    assert.equal((await api('shopping',{from_menu:true,week_of:d(40)})).status,400,'no menu, nothing to pull');
+    await json(await api('fit_save',{menu:{[today]:{almoco:'Frango grelhado',jantar:'Sopa'}},dishes:{'Frango grelhado':'frango, limão; arroz'}}));
+    shop=await json(await api('shopping',{from_menu:true}));
+    assert.deepEqual(shop.items.map(x=>x.text),['Arroz','Feijão','Frango','Limão']);
+    assert.deepEqual(shop.missing,['Sopa']);
+    shop=await json(await api('shopping',{check:['feijão','limão'],remove:['Frango']}));
+    shop=await json(await api('shopping',{clear_done:true}));
+    assert.deepEqual(shop.items.map(x=>x.text),['Arroz']);
+    assert.deepEqual((await get('bootstrap')).settings.fit.shopping.map(x=>x.text),['Arroz']);
+    // Retrospectiva do mês
+    const month=await get('month&month='+today.slice(0,7));
+    assert.ok(month.days>=1&&month.points.earned>=30);
+    assert.ok(month.focus_minutes>=67);
+    assert.ok(month.habits.some(x=>x.title==='Ler dez páginas'&&x.done>=1));
+    assert.equal(month.clean_days+month.junk_days,month.days);
+    assert.equal((await request(`${base}/api.php?action=month&month=2026-13`)).status,400);
+    assert.equal((await get('month&month=2020-01')).days,0,'nothing is counted before the start');
+    // Painel: ordem e blocos desligados seguem a conta.
+    assert.deepEqual((await json(await api('prefs',{panel:{order:['mes','semana','mes'],off:['notas']}}))).panel,{order:['mes','semana'],off:['notas']});
+    assert.deepEqual((await get('bootstrap')).settings.panel,{order:['mes','semana'],off:['notas']});
+    assert.equal((await api('prefs',{panel:{order:['inventado']}})).status,400);
+    await api('prefs',{panel:{order:[],off:[]}});
+    await api('shopping',{clear_all:true});
+    await api('fit_save',{menu:{[today]:{}},dishes:{'Frango grelhado':''}});
+    await archiveAll([h,nota]);
+    await json(await api('season',{stats_from:'2026-12-29',season_start:'2026-12-29'}));
+  });
+  await t.test('the game layer: a 60-day challenge counts kept days, goals have milestones and a pace',async()=>{
     let water=(await(await api('save',{kind:'habit',title:'Água 2L',day:'2026-11-01',details:{recurrence:'daily',area:'corpo'}})).json()).data;
     let read=(await(await api('save',{kind:'habit',title:'Ler',day:'2026-11-01',details:{recurrence:'daily',area:'mente'}})).json()).data;
     assert.equal((await api('save',{kind:'habit',title:'X',day:'',details:{area:'lua'}})).status,400);
@@ -924,6 +991,11 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.ok(evolucao.some(f=>f.day==='2026-10-10'),'the progress photo is where the screen looks for it');
     boot=await get('bootstrap');
     assert.deepEqual([boot.settings.fit.targets.protein_g,boot.settings.fit.routines[0].name,boot.settings.budgets.Lazer,boot.settings.modules_off,boot.settings.categories,boot.settings.vacation.from],[150,'Ficha A',30000,['dinheiro'],['Casa','Lazer'],'2027-02-01']);
+    r1=await rode([['lista_de_compras',{add:['Café','Leite']}],['lista_de_compras',{check:['café']}],['lista_de_compras',{}],['retrospectiva_do_mes',{month:'2026-10'}]]);
+    assert.deepEqual(r1.out[2].items.map(x=>[x.text,x.done]),[['Café',true],['Leite',false]]);
+    assert.equal(r1.out[3].month,'2026-10');
+    assert.deepEqual(r1.changed,['lista_de_compras'],'reading the list or a month changes nothing');
+    await api('shopping',{clear_all:true});
     r1=await rode([['consultar_fit',{}]]);
     assert.equal(r1.out[0].measures.at(-1).weight_kg,80.5);
     assert.equal(r1.out[0].sessions.at(-1).exercises[0].sets.length,2);

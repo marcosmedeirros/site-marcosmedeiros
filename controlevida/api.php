@@ -70,6 +70,9 @@ try {
     elseif ($action === 'fit') $data = cv_fit($uid);
     elseif ($action === 'fit_save' && $post) $data = cv_fit_save($uid, $input);
     elseif ($action === 'water' && $post) $data = cv_fit_water($uid, $input);
+    elseif ($action === 'shopping' && $post) $data = cv_shopping($uid, $input);
+    elseif ($action === 'focus' && $post) $data = ['record' => cv_focus($uid, $input), 'score' => cv_score($uid), 'wallet' => cv_wallet($uid)];
+    elseif ($action === 'month') $data = cv_month_review($uid, is_string($_GET['month'] ?? null) ? $_GET['month'] : '');
     elseif ($action === 'meal_photo' && $post) { cv_limit('photo:' . $uid, 30, 3600); $data = cv_meal_photo($uid, $input); }
     elseif ($action === 'budgets' && $post) $data = cv_budgets($uid, $input);
     elseif ($action === 'push_key') $data = ['key' => cv_push_keys($uid)['public']];

@@ -32,7 +32,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wide = matchMedia('(min-width:860px)');       // a partir daqui o app é o cockpit do PC
 const roomy = matchMedia('(min-width:1240px)');     // e aqui o chat fica fixo à direita
 
-const views = {today:['Hoje','circle-dot'],agenda:['Agenda','calendar-days'],chat:['Assistente','sparkles'],fit:['Fit','dumbbell'],money:['Dinheiro','wallet'],you:['Você','user-round'],habits:['Hábitos','circle-check'],miro:['Quadro','sticky-note'],progress:['Evolução','camera'],history:['Histórico','history'],settings:['Ajustes','settings-2']};
+const views = {today:['Hoje','circle-dot'],agenda:['Agenda','calendar-days'],chat:['Assistente','sparkles'],fit:['Fit','dumbbell'],money:['Dinheiro','wallet'],you:['Você','user-round'],painel:['Painel','layout-dashboard'],habits:['Hábitos','circle-check'],miro:['Quadro','sticky-note'],progress:['Evolução','camera'],history:['Histórico','history'],settings:['Ajustes','settings-2']};
 const mainViews = ['today','agenda','chat','fit','money'];
 const statsFrom = () => S.settings.stats_from||'2026-12-29';
 const sinceNote = n => statsFrom()>shift(S.today,-n)?(statsFrom()>S.today?`Começa a contar em ${dayLabel(statsFrom())}.`:`Conta desde ${dayLabel(statsFrom())}.`):'';
@@ -119,7 +119,7 @@ function dayPoints(r,day) {
   const on=r.day || (ok ? r.details.completed_at||'' : '');
   return on===day ? [w,ok?w:0] : [0,0];
 }
-function dayTotals(day) { let possible=0,earned=0; for(const r of S.records)if(scoresOn(r)){const [p,e]=dayPoints(r,day);possible+=p;earned+=e;} return {day,possible,earned}; }
+function dayTotals(day) { let possible=0,earned=0; for(const r of S.records)if(scoresOn(r)){const [p,e]=dayPoints(r,day);possible+=p;earned+=e+bonusDay(r,day);} return {day,possible,earned}; }
 function weekTotals(day) {
   const list=weekOf(day).map(dayTotals), possible=list.reduce((t,d)=>t+d.possible,0), earned=list.reduce((t,d)=>t+d.earned,0);
   return {days:list,possible,earned,target:Math.ceil(possible*.7/5)*5};
@@ -165,9 +165,10 @@ function meta(r,day) {
 // Uma linha: toque no círculo marca, toque no nome abre, arrastar também marca.
 const areaOf = r => r.details.area||(r.kind==='workout'?'corpo':r.kind==='habit'?'pessoal':'');
 function row(r,day=S.day,opts={}) {
-  const ok=done(r,day), no=!ok&&missed(r,day), s=r.kind==='habit'?streakOf(r.id):null, info=meta(r,day);
+  const ok=done(r,day), no=!ok&&missed(r,day), s=r.kind==='habit'?streakOf(r.id):null, info=meta(r,day), twice=r.kind==='habit'&&!ok&&!no&&day===S.today&&comeback(r,day), fm=focusMin(r,day);
+  if(twice)info.push('vale em dobro'); if(fm)info.push(`${fm} min de foco`);
   const canMove=opts.move!==false && (repeats(r)?due(r,day):['task','workout','event'].includes(r.kind));
-  return `<article class="row ${ok?'is-done':''} ${no?'is-missed':''} ${S.fx?.id===r.id?'just':''}" data-row="${r.id}" data-day="${day}" data-area="${areaOf(r)}" data-kind="${r.kind}" ${canMove?'data-can-move':''}><div class="row-in"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${info.length?`<small>${esc(info.join(' · '))}</small>`:''}</button>${s&&s.streak>1?`<span class="flame" title="Melhor marca: ${s.best}">${icon('flame')}${s.streak}</span>`:''}${canMove&&(opts.grip||r.kind!=='habit')?iconButton('calendar-clock',`Mudar ${r.title} de dia`,`data-move="${r.id}" data-from="${day}"`):''}${no?`<span class="worth miss">não fez</span>`:''}${scoresOn(r)&&!ok&&!no&&!opts.plain?`<span class="worth">+${points(r)}</span>`:''}${opts.tick===false?'':tick(r,day)}</div></article>`;
+  return `<article class="row ${ok?'is-done':''} ${no?'is-missed':''} ${twice?'is-twice':''} ${S.fx?.id===r.id?'just':''}" data-row="${r.id}" data-day="${day}" data-area="${areaOf(r)}" data-kind="${r.kind}" ${canMove?'data-can-move':''}><div class="row-in"><button type="button" class="row-main" data-edit="${r.id}"><strong>${esc(r.title)}</strong>${info.length?`<small>${esc(info.join(' · '))}</small>`:''}</button>${s&&s.streak>1?`<span class="flame" title="Melhor marca: ${s.best}">${icon('flame')}${s.streak}</span>`:''}${canMove&&(opts.grip||r.kind!=='habit')?iconButton('calendar-clock',`Mudar ${r.title} de dia`,`data-move="${r.id}" data-from="${day}"`):''}${no?`<span class="worth miss">não fez</span>`:''}${scoresOn(r)&&!ok&&!no&&!opts.plain?`<span class="worth">+${points(r)*(twice?2:1)}</span>`:''}${opts.tick===false?'':tick(r,day)}</div></article>`;
 }
 
 /* ---- O Núcleo: cada coisa do dia é um pedaço do anel. Marcar acende o pedaço. ---- */
@@ -232,18 +233,22 @@ function returnCard() {
 function todayView() {
   const day=S.day, g=todayGroups(day), any=records('habit').length||records('task').length||records('workout').length;
   if(!any)return welcome();
+  const again=againToday(day), hide=new Set(again.map(r=>r.id)); for(const k of ['morning','middle','night'])g[k]=g[k].filter(r=>!hide.has(r.id));
+  const againG=again.length?`<div class="again">${group('Não falhe duas vezes',again,day)}<p class="muted small">Ficou para trás da última vez. Hoje vale em dobro.</p></div>`:'';
   const back=returnCard(), open=g.morning.filter(r=>!closed(r,day)), free=loose(), events=upcoming();
   const morning=group('Manhã',g.morning,day,`${open.length>1?`<button type="button" class="chip" data-routine="${day}">${icon('zap')}Fiz tudo</button>`:''}${iconButton('sliders-horizontal','Escolher a rotina da manhã','data-routine-edit')}`);
   const lists={habits:`${morning}${group('Durante o dia',g.middle,day)}${group('Noite',g.night,day)}`,work:group('Tarefas e treino',g.work,day)||(day===S.today?`<section class="group"><header class="group-head"><h2>Tarefas e treino</h2></header>${empty('Nada marcado para este dia.','task',`data-day="${day}"`)}</section>`:'')};
   const tray=free.length&&!back?`<button type="button" class="line-link" data-view="agenda">${icon('inbox')}<span>${plural(free.length,'tarefa','tarefas')} sem dia para encaixar</span>${icon('chevron-right')}</button>`:'';
   const next=events.length?`<section class="group"><header class="group-head"><h2>Próximos</h2></header>${events.map(eventLine).join('')}</section>`:'';
   const title=day===S.today?'Hoje':day===shift(S.today,-1)?'Ontem':dayNames[weekday(day)-1];
-  const add=iconButton('plus','Novo registro','data-quick');
+  const add=`${iconButton('layout-dashboard','Painel: tudo numa tela','data-view="painel"')}${iconButton('plus','Novo registro','data-quick')}`;
+  const fresh=Number(S.today.slice(8))<=7&&shiftMonth(thisMonth(),-1)>=statsFrom().slice(0,7)?`<button type="button" class="line-link" data-go="you:progresso">${icon('party-popper')}<span>Retrospectiva de ${monthName(shiftMonth(thisMonth(),-1),false)}</span>${icon('chevron-right')}</button>`:'';
+  const foco=focusOptions().length&&day===S.today?`<button type="button" class="line-link" data-focus-open>${icon('timer')}<span>Modo foco: cronômetro numa tarefa</span>${icon('chevron-right')}</button>`:'';
   const center=`${vacationBanner()}${back}<div class="hero">${core(day)}<div class="hero-side">${weekStrip(day)}<div class="week-state">${weekState(day)}</div></div></div>`;
   const week=`<button type="button" class="line-link" data-view="habits">${icon('layout-grid')}<span>Hábitos da semana inteira</span>${icon('chevron-right')}</button>`;
   return wide.matches
-    ? `${head(title,shortDate(day),add)}${weekCard()}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}</div><div class="cockpit-core">${center}${focusGoal()}${next}</div><div class="cockpit-right">${lists.habits}${week}</div></div>`
-    : `${head(title,shortDate(day),add)}${center}${weekCard()}${talk()}${lists.work}${tray}${lists.habits}${next}${week}`;
+    ? `${head(title,shortDate(day),add)}${weekCard()}<div class="cockpit"><div class="cockpit-left">${lists.work}${tray}${foco}</div><div class="cockpit-core">${center}${focusGoal()}${next}${fresh}</div><div class="cockpit-right">${againG}${lists.habits}${week}</div></div>`
+    : `${head(title,shortDate(day),add)}${center}${weekCard()}${talk()}${againG}${lists.work}${tray}${foco}${lists.habits}${next}${week}${fresh}`;
 }
 // A partir de novembro, as metas do ano já são as do ano que vem.
 const goalYear = () => { const y=Number(S.today.slice(0,4)); return S.today.slice(5)>='11-01'?y+1:y; };
@@ -290,7 +295,7 @@ function junkMap() {
 }
 function squares(list) { return `<div class="squares">${list.map(d=>`<i class="${d.cls||''}" data-p="${d.ratio===null||d.ratio===undefined?0:clamp(d.ratio).toFixed(2)}" title="${esc(d.title||dayLabel(d.day))}"></i>`).join('')}</div>`; }
 /* ---- Fit: fichas, modo treino, cargas, corrida, medidas e cardápio ---- */
-const fit = () => { const f=S.settings.fit||{}; return {routines:f.routines||[],favorites:f.favorites||[],menu:f.menu||{},dishes:f.dishes||{},targets:{protein_g:0,water_ml:0,...(f.targets||{})},water:f.water||{},run:f.run||null,rest_s:f.rest_s||90}; };
+const fit = () => { const f=S.settings.fit||{}; return {routines:f.routines||[],favorites:f.favorites||[],menu:f.menu||{},dishes:f.dishes||{},targets:{protein_g:0,water_ml:0,...(f.targets||{})},water:f.water||{},run:f.run||null,rest_s:f.rest_s||90,shopping:f.shopping||[]}; };
 const fitSave = async part => { S.settings.fit=await api('fit_save',part); };
 const dec = n => String(Math.round(n*100)/100).replace('.',',');
 const toNum = v => Number(String(v??'').replace(',','.'))||0;
@@ -437,7 +442,7 @@ const weekDishes = () => { const m=fit().menu, seen=new Map(); for(const d of me
 function menuCard() {
   const m=fit().menu, week=menuWeek(), any=weekDishes().length, thisWeek=S.week===weekStart(S.today);
   const rows=week.map(d=>`<div class="menu-row ${d===S.today?'today':''}"><span>${days[weekday(d)-1]}<small>${d.slice(-2)}</small></span><p>${esc(m[d]?.almoco||'')||'<i>—</i>'}</p><p>${esc(m[d]?.jantar||'')||'<i>—</i>'}</p></div>`).join('');
-  return card('Cardápio da semana',`<div class="menu-table"><div class="menu-row menu-head"><span></span><p>Almoço</p><p>Jantar</p></div>${rows}</div><div class="actions menu-actions"><button type="button" class="secondary compact" data-menu-edit>${icon('pencil')}${any?'Editar':'Planejar'}</button>${any?`<button type="button" class="secondary compact" data-dishes-edit>${icon('carrot')}Ingredientes</button><button type="button" class="secondary compact" data-market-list>${icon('shopping-cart')}Lista de mercado</button>`:''}${S.settings.assistant?.configurado?`<button type="button" class="secondary compact" data-menu-ask>${icon('sparkles')}Pedir ao assistente</button>`:''}</div>`,pager(thisWeek?'Esta semana':`${dayLabel(week[0])} a ${dayLabel(week[6])}`,'data-week-shift="-1"','data-week-shift="1"','data-this-week'));
+  return card('Cardápio da semana',`<div class="menu-table"><div class="menu-row menu-head"><span></span><p>Almoço</p><p>Jantar</p></div>${rows}</div><div class="actions menu-actions"><button type="button" class="secondary compact" data-menu-edit>${icon('pencil')}${any?'Editar':'Planejar'}</button>${any?`<button type="button" class="secondary compact" data-dishes-edit>${icon('carrot')}Ingredientes</button><button type="button" class="secondary compact" data-market-list>${icon('shopping-cart')}Pôr na lista de compras</button>`:''}${S.settings.assistant?.configurado?`<button type="button" class="secondary compact" data-menu-ask>${icon('sparkles')}Pedir ao assistente</button>`:''}</div>`,pager(thisWeek?'Esta semana':`${dayLabel(week[0])} a ${dayLabel(week[6])}`,'data-week-shift="-1"','data-week-shift="1"','data-this-week'));
 }
 function menuSheet() {
   const f=fit(), week=menuWeek(), known=[...new Set([...f.favorites.filter(x=>['almoco','jantar'].includes(x.meal)).map(x=>x.title),...Object.values(f.menu).flatMap(x=>Object.values(x))])];
@@ -448,12 +453,8 @@ function dishesSheet() {
   sheet('Ingredientes dos pratos',`<form id="dishes-form"><p class="muted small">Separe por vírgula. Fica guardado para as próximas semanas e vira a lista de mercado.</p>${list.map((dish,i)=>`<label>${esc(dish)}<input type="hidden" name="dish" value="${esc(dish)}"><input name="ing" maxlength="600" placeholder="arroz, feijão, frango" value="${esc(f.dishes[dish.toLowerCase()]||'')}"></label>`).join('')}<p class="error" role="alert"></p><div class="actions"><button type="button" class="secondary close-dialog">Cancelar</button><button type="submit" class="primary">Salvar</button></div></form>`,true);
 }
 async function marketList() {
-  const f=fit(), week=menuWeek(), items=new Map(), loose=[];
-  for(const dish of weekDishes()){const ing=f.dishes[dish.toLowerCase()]; if(!ing){loose.push(dish);continue;} for(const part of ing.split(/[,;\n]/)){const item=part.trim(); if(item&&!items.has(item.toLowerCase()))items.set(item.toLowerCase(),item);}}
-  if(!items.size&&!loose.length)throw new Error('Planeje o cardápio primeiro.');
-  const lines=[...[...items.values()].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(x=>`[ ] ${x[0].toUpperCase()}${x.slice(1)}`),...loose.map(x=>`[ ] Para ${x}`)];
-  const saved=await api('save',{kind:'note',title:`Mercado, semana de ${dayLabel(week[0])}`,day:S.today,details:{notes:lines.join('\n')}});
-  S.records=[...S.records,saved]; S.youTab='notas'; navigate('you'); toast(loose.length?`Lista criada. ${plural(loose.length,'prato está','pratos estão')} sem ingredientes.`:'Lista de mercado criada nas Notas.');
+  const out=shopPut(await api('shopping',{from_menu:true,week_of:S.week}));
+  toast(out.missing.length?`Na lista. ${plural(out.missing.length,'prato está','pratos estão')} sem ingredientes: ${out.missing.join(', ')}.`:'Ingredientes da semana na lista de compras.');
 }
 function foodWeekCard() {
   const t=fit().targets, daysSoFar=weekOf(S.today).filter(d=>d<=S.today), junk=junkMap(), clean=daysSoFar.filter(d=>!junk[d]).length;
@@ -485,7 +486,7 @@ function fitView() {
   if(S.fitTab==='comida') {
     const junk=junkMap(), range=Array.from({length:60},(_,i)=>shift(S.today,i-59)); let clean=0; for(const d of [...range].reverse()){if(junk[d]||d<statsFrom())break;clean++;}
     const sweets=card('Dias sem besteira',`<p class="figure"><strong>${clean}${clean===60?'+':''}</strong><span>${clean===1?'dia limpo':'dias limpos'} seguidos</span></p>${squares(range.map(d=>d<statsFrom()?{day:d,ratio:null,title:`${dayLabel(d)}: antes do começo`}:({day:d,ratio:junk[d]?0:1,cls:junk[d]?'junk-day':'green',title:junk[d]?`${dayLabel(d)}: ${junk[d].join(', ')}`:`${dayLabel(d)}, limpo`})))}<p class="muted small">Quadrado aceso é dia limpo. Conta só o que foi registrado, nos últimos 60 dias. ${sinceNote(60)}</p>`);
-    return `${head('Fit','',iconButton('plus','Registrar refeição',`data-new="meal" data-meal="${slotNow()}" data-day="${S.day}"`))}${seg}<div class="two"><div>${foodCard()}${menuCard()}</div><div>${foodWeekCard()}${sweets}</div></div>`;
+    return `${head('Fit','',iconButton('plus','Registrar refeição',`data-new="meal" data-meal="${slotNow()}" data-day="${S.day}"`))}${seg}<div class="two"><div>${foodCard()}${menuCard()}</div><div>${shoppingCard()}${foodWeekCard()}${sweets}</div></div>`;
   }
   const tiles=`<div class="fit-week">${week.map(d=>{const items=plan.filter(x=>x.d===d),good=items.length&&items.every(x=>done(x.r,d));return `<div class="fit-day ${good?'lit':''} ${items.length?'':'rest'} ${d===S.today?'today':''}"><small>${days[weekday(d)-1]}</small>${icon(items[0]?activityIcons[items[0].r.details.activity]||'activity':'moon-star')}</div>`;}).join('')}</div>`;
   const training=card('Treino da semana',`<p class="figure"><strong>${ok.length}</strong><span>de ${plural(plan.length,'treino','treinos')}${minutes?`, ${minutes} min`:''}</span></p>${tiles}<div class="stack">${plan.map(({r,d})=>`<div class="dated ${d===S.today?'today':''}"><span>${days[weekday(d)-1]}</span>${row(r,d,{grip:true,plain:true})}</div>`).join('')||empty('Nenhum treino nesta semana.','workout')}${week.flatMap(d=>movedAway(d).filter(r=>r.kind==='workout').map(r=>awayLine(r,d))).join('')}</div>`,pager(thisWeek?'Esta semana':`${dayLabel(week[0])} a ${dayLabel(week[6])}`,'data-week-shift="-1"','data-week-shift="1"','data-this-week'));
@@ -630,8 +631,8 @@ function goalCount(g) {
 
 /* ---- Você ---- */
 async function loadGame() {
-  if(S.gameLoading)return; S.gameLoading=true; S.gameStale=false;
-  try { [S.game,S.goals]=await Promise.all([api('game'),api('goals',undefined,{year:S.today.slice(0,4)})]); if(S.view==='you'||S.view==='today')render(); }
+  if(S.gameLoading)return; S.gameLoading=true; S.gameStale=false; S.reviews={};
+  try { [S.game,S.goals]=await Promise.all([api('game'),api('goals',undefined,{year:S.today.slice(0,4)})]); if(['you','today','painel'].includes(S.view))render(); }
   catch(e){ toast(e.message); } finally { S.gameLoading=false; }
 }
 const paceLabel = {adiantado:['Adiantado','green','trending-up'],no_caminho:['No caminho','volt','move-right'],atrasado:['Atrasado','red','trending-down']};
@@ -647,7 +648,7 @@ function challengeCard() {
 }
 function progressoTab() {
   const g=S.game, low=[...g.week_pattern].filter(x=>x.ratio!==null).sort((a,b)=>a.ratio-b.ratio)[0];
-  return `<div class="two"><div>${challengeCard()}${patterns()}${card('Últimos 60 dias',`${squares(g.map.map(d=>({...d,title:`${dayLabel(d.day)}: ${d.day<statsFrom()?'antes do começo':d.ratio===null?'sem nada marcado':pct(d.ratio)}`})))}<p class="muted small">Mais aceso, mais coisa feita. ${sinceNote(60)}</p>`)}</div><div>${card('Áreas da vida',g.areas.length?`<div class="areas">${g.areas.map(a=>`<div class="area" data-area="${a.area}">${icon(lifeAreas[a.area][1])}<span>${lifeAreas[a.area][0]}</span><b>${pct(a.ratio)}</b>${bar(a.ratio,'tint')}</div>`).join('')}</div><p class="muted small">Ritmo dos últimos 30 dias. Sobe e desce com a fase, não é nota. ${sinceNote(30)}</p>`:empty('Aparece quando houver hábitos e tarefas.'))}${card('Padrão da semana',`<div class="pattern">${g.week_pattern.map(x=>`<div><span>${dayNames[x.weekday-1]}</span>${bar(x.ratio||0,'volt')}<b>${x.ratio===null?'':pct(x.ratio)}</b></div>`).join('')}</div>${low&&low.ratio<.7?`<p class="muted small">${dayNames[low.weekday-1]} é o dia que mais pede folga no plano.</p>`:''}${sinceNote(56)?`<p class="muted small">${sinceNote(56)}</p>`:''}`)}</div></div>`;
+  return `<div class="two"><div>${monthCard()}${challengeCard()}${patterns()}${card('Últimos 60 dias',`${squares(g.map.map(d=>({...d,title:`${dayLabel(d.day)}: ${d.day<statsFrom()?'antes do começo':d.ratio===null?'sem nada marcado':pct(d.ratio)}`})))}<p class="muted small">Mais aceso, mais coisa feita. ${sinceNote(60)}</p>`)}</div><div>${card('Áreas da vida',g.areas.length?`<div class="areas">${g.areas.map(a=>`<div class="area" data-area="${a.area}">${icon(lifeAreas[a.area][1])}<span>${lifeAreas[a.area][0]}</span><b>${pct(a.ratio)}</b>${bar(a.ratio,'tint')}</div>`).join('')}</div><p class="muted small">Ritmo dos últimos 30 dias. Sobe e desce com a fase, não é nota. ${sinceNote(30)}</p>`:empty('Aparece quando houver hábitos e tarefas.'))}${card('Padrão da semana',`<div class="pattern">${g.week_pattern.map(x=>`<div><span>${dayNames[x.weekday-1]}</span>${bar(x.ratio||0,'volt')}<b>${x.ratio===null?'':pct(x.ratio)}</b></div>`).join('')}</div>${low&&low.ratio<.7?`<p class="muted small">${dayNames[low.weekday-1]} é o dia que mais pede folga no plano.</p>`:''}${sinceNote(56)?`<p class="muted small">${sinceNote(56)}</p>`:''}`)}</div></div>`;
 }
 function goalCard(g) {
   const r=find(g.id); if(!r)return '';
@@ -820,7 +821,7 @@ function historyView() {
 
 /* ---- Assistente ---- */
 const chatText = t => esc(t).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
-const savedLabels = {salvar_registro:'Registro salvo',concluir_registro:'Marcado',arquivar_registro:'Arquivado',mudar_dia:'Dia trocado',trocar_recompensa:'Recompensa trocada',definir_desafio:'Desafio definido',cardapio:'Cardápio salvo',salvar_peca:'Peça no guarda-roupa',salvar_look:'Look salvo',usar_roupa:'Uso marcado',apagar_roupa:'Apagado do guarda-roupa',fotos_de_evolucao:'Foto de evolução',ajustar_fit:'Treino e comida ajustados',registrar_agua:'Água anotada',registrar_medida:'Medida salva',registrar_sessao:'Treino registrado',preferencias:'Preferências mudadas',modo_ferias:'Férias ajustadas',orcamento:'Orçamento salvo'};
+const savedLabels = {salvar_registro:'Registro salvo',concluir_registro:'Marcado',arquivar_registro:'Arquivado',mudar_dia:'Dia trocado',trocar_recompensa:'Recompensa trocada',definir_desafio:'Desafio definido',cardapio:'Cardápio salvo',salvar_peca:'Peça no guarda-roupa',salvar_look:'Look salvo',usar_roupa:'Uso marcado',apagar_roupa:'Apagado do guarda-roupa',fotos_de_evolucao:'Foto de evolução',ajustar_fit:'Treino e comida ajustados',registrar_agua:'Água anotada',registrar_medida:'Medida salva',registrar_sessao:'Treino registrado',preferencias:'Preferências mudadas',lista_de_compras:'Lista de compras',registrar_foco:'Foco anotado',modo_ferias:'Férias ajustadas',orcamento:'Orçamento salvo'};
 const chatSrc = p => /^data:/.test(p)?p:`api.php?action=chat_file&id=${encodeURIComponent(p)}`;
 const CHAT_PHOTOS = 6;
 // A foto vai inteira quando já é leve; senão é reduzida aqui, e o recorte com fundo transparente continua PNG.
@@ -925,15 +926,163 @@ async function strava(route,body={}) {
 }
 
 /* ---- Desenhar a tela ---- */
-const renderers={today:todayView,agenda:agendaView,chat:chatView,fit:fitView,money:moneyView,you:youView,habits:habitsView,progress:progressView,history:historyView,settings:settingsView};
+/* ---- Bônus: voltar depois de falhar vale em dobro; foco rende pontos. Mesma conta de cv_bonus_day. ---- */
+const startOf = r => r.day || (r.created_at||'').slice(0,10);
+function comeback(r,day) {
+  if(r.kind!=='habit'||!repeats(r)||!due(r,day))return false;
+  const start=[statsFrom(),startOf(r)].sort()[1];
+  for(let i=1;i<=31;i++){const p=shift(day,-i); if(p<start)return false; if(due(r,p))return !done(r,p);}
+  return false;
+}
+const focusMin = (r,day) => Number(r.details.focus?.[day]||0);
+const focusPoints = (r,day) => Math.min(10,Math.floor(focusMin(r,day)/5));
+const bonusDay = (r,day) => focusPoints(r,day)+(repeats(r)&&done(r,day)&&comeback(r,day)?points(r):0);
+const againToday = day => day===S.today?inOrder(records('habit').filter(r=>due(r,day)&&!closed(r,day)&&comeback(r,day))):[];
+
+/* ---- Lista de compras ---- */
+const shopping = () => S.settings.fit?.shopping||[];
+const shopPut = out => { S.settings.fit={...(S.settings.fit||{}),shopping:out.items}; render(); return out; };
+const shopLine = x => `<li class="${x.done?'done':''}"><button type="button" class="shop-item" data-shop-toggle="${x.id}" aria-pressed="${x.done}"><i aria-hidden="true">${x.done?icon('check'):''}</i><span>${esc(x.text)}</span></button>${iconButton('x',`Tirar ${x.text} da lista`,`data-shop-remove="${x.id}"`)}</li>`;
+function shoppingCard() {
+  const all=shopping(), open=all.filter(x=>!x.done), got=all.filter(x=>x.done), menu=weekDishes().length;
+  const list=all.length?`<ul class="shop">${[...open,...got].map(shopLine).join('')}</ul>`:'<p class="muted">Lista vazia. Escreva um item, puxe do cardápio ou peça ao assistente: “põe arroz e frango na lista”.</p>';
+  return card('Lista de compras',`<form id="shop-form" class="shop-add"><input name="text" maxlength="80" placeholder="Acrescentar item" aria-label="Novo item da lista" autocomplete="off" enterkeyhint="done" required>${`<button type="submit" class="icon-button" aria-label="Acrescentar à lista">${icon('plus')}</button>`}</form>${list}<div class="actions shop-actions">${menu?`<button type="button" class="secondary compact" data-market-list>${icon('utensils')}Puxar do cardápio</button>`:''}${got.length?`<button type="button" class="secondary compact" data-shop-clear>${icon('brush-cleaning')}Limpar comprados</button>`:''}${open.length?`<button type="button" class="secondary compact" data-shop-copy>${icon('copy')}Copiar</button>`:''}</div>`,all.length?`<span class="muted small">${open.length?plural(open.length,'falta','faltam'):'tudo comprado'}</span>`:'');
+}
+async function shopToggle(id) {
+  const before=shopping(); S.settings.fit.shopping=before.map(x=>x.id===id?{...x,done:!x.done}:x); render();
+  try { shopPut(await api('shopping',{toggle:id})); } catch(e) { S.settings.fit.shopping=before; render(); toast(e.message); }
+}
+
+/* ---- Modo foco: um cronômetro preso a uma coisa. No fim, os minutos ficam nela e rendem pontos. ---- */
+const focusKeyName='cv-foco';
+const focusRun = () => { if(S.focusRun!==undefined)return S.focusRun; try{S.focusRun=JSON.parse(localStorage.getItem(focusKeyName)||'null');}catch{S.focusRun=null;} return S.focusRun; };
+const focusSet = run => { S.focusRun=run; try{ if(run)localStorage.setItem(focusKeyName,JSON.stringify(run)); else localStorage.removeItem(focusKeyName); }catch{} focusPaint(); };
+const clockText = ms => { const s=Math.max(0,Math.ceil(ms/1000)); return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; };
+const focusOptions = () => { const g=todayGroups(S.today); return [...g.work,...g.morning,...g.middle,...g.night].filter(r=>scoresOn(r)&&!closed(r,S.today)); };
+function focusSheet(id) {
+  const list=focusOptions(), run=focusRun();
+  if(run){toast('Já tem um foco rodando.');return;}
+  if(id&&!list.some(r=>r.id===id)&&find(id))list.unshift(find(id));
+  if(!list.length){toast('Nada aberto para hoje. Crie uma tarefa e foque nela.');return;}
+  sheet('Modo foco',`<form id="focus-form"><label>No que você vai focar<select name="what">${list.map(r=>`<option value="${r.id}" ${r.id===id?'selected':''}>${esc(r.title)}</option>`).join('')}</select></label><fieldset class="focus-times"><legend>Por quanto tempo</legend>${[15,25,50].map(n=>`<label class="chip-radio"><input type="radio" name="min" value="${n}" ${n===25?'checked':''}><span>${n} min</span></label>`).join('')}</fieldset><p class="muted small">Cada 5 minutos valem 1 ponto de bônus, até 10 por dia em cada coisa. Parar antes de 5 minutos não conta.</p><p class="error" role="alert"></p><div class="actions"><button type="button" class="secondary close-dialog">Cancelar</button><button type="submit" class="primary">${icon('play')}Começar</button></div></form>`);
+}
+function focusPaint() {
+  let bar=$('#focus-bar'); const run=focusRun();
+  if(!run||!S.user){bar?.remove();document.body.classList.remove('focusing');return;}
+  if(!bar){bar=document.createElement('div');bar.id='focus-bar';bar.className='focus-bar';bar.setAttribute('role','timer');document.body.append(bar);}
+  document.body.classList.add('focusing');
+  const left=run.end-Date.now(), key=`${run.id}:${run.end}`;
+  if(bar.dataset.key!==key){bar.dataset.key=key;bar.innerHTML=`${icon('timer')}<span class="focus-what"><small>Foco</small><b>${esc(run.title)}</b></span><strong id="focus-clock"></strong><button type="button" class="icon-button" data-focus-stop aria-label="Parar o foco">${icon('square')}</button>`;icons();}
+  $('#focus-clock').textContent=clockText(left);
+}
+async function focusDone(minutes) {
+  const run=focusRun(); if(!run||run.saving)return; run.saving=true;
+  try {
+    const before=find(run.id), had=before?focusPoints(before,S.today):0, out=await api('focus',{id:run.id,minutes,day:S.today});
+    swap(out.record); S.score=out.score; S.wallet=out.wallet; S.gameStale=true; focusSet(null); render();
+    const won=focusPoints(out.record,S.today)-had;
+    if(document.hidden&&'Notification' in window&&Notification.permission==='granted')navigator.serviceWorker?.ready.then(reg=>reg.showNotification('Foco concluído',{body:`${minutes} min em ${run.title}.`,tag:'foco'})).catch(()=>{});
+    moment({big:won>0?`+${won}`:`${minutes}`,title:'Foco concluído',text:`${minutes} min em ${run.title}.${won>0?'':' O bônus de hoje nisso já estava completo.'}`});
+  } catch(e) { run.saving=false; run.tries=(run.tries||0)+1; run.retry=Date.now()+30000; toast(`Não deu para salvar o foco: ${e.message}`); }
+}
+function focusTick() {
+  const run=focusRun(); if(!run||!S.user)return;
+  if(!run.id||!find(run.id)||(run.tries||0)>=3){focusSet(null);return;}
+  if(Date.now()>=run.end){ if(!run.retry||Date.now()>=run.retry)focusDone(run.min); return; }
+  focusPaint();
+}
+setInterval(focusTick,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)focusTick();});
+
+/* ---- Retrospectiva do mês ---- */
+const thisMonth = () => S.today.slice(0,7);
+const reviewMonth = () => S.reviewMonth || (Number(S.today.slice(8))<=7&&shiftMonth(thisMonth(),-1)>=statsFrom().slice(0,7)?shiftMonth(thisMonth(),-1):thisMonth());
+async function loadReview(m) {
+  S.reviews=S.reviews||{}; S.reviewBusy=S.reviewBusy||{}; if(S.reviews[m]||S.reviewBusy[m])return; S.reviewBusy[m]=true;
+  try { S.reviews[m]=await api('month',undefined,{month:m}); if(['you','painel'].includes(S.view))render(); } catch(e){ toast(e.message); } finally { S.reviewBusy[m]=false; }
+}
+const hoursText = min => min>=60?`${Math.floor(min/60)} h${min%60?` ${min%60}`:''}`:`${min} min`;
+const kg = n => `${String(Math.round(n*10)/10).replace('.',',')} kg`;
+function reviewStats(v) {
+  const out=[[num(v.points.earned),v.points.possible?`pontos, ${pct(v.points.earned/v.points.possible)} do possível`:'pontos']];
+  if(v.best_habit)out.push([pct(v.best_habit.done/v.best_habit.due),`${v.best_habit.title}, o hábito mais firme`]);
+  if(v.best_streak)out.push([`${v.best_streak.days}`,`dias seguidos de ${v.best_streak.title}`]);
+  out.push([`${v.workouts}`,v.workouts===1?'dia de treino':'dias de treino']);
+  if(v.km)out.push([String(v.km).replace('.',','),'km percorridos']);
+  out.push([`${v.tasks_done}`,v.tasks_done===1?'tarefa feita':'tarefas feitas']);
+  if(v.focus_minutes)out.push([hoursText(v.focus_minutes),'de foco']);
+  out.push([`${v.clean_days}`,`de ${plural(v.days,'dia','dias')} sem besteira`]);
+  if(v.weight)out.push([kg(v.weight.last),v.weight.first===v.weight.last?'no peso':`no peso, ${v.weight.last>v.weight.first?'+':'−'}${kg(Math.abs(v.weight.last-v.weight.first))} no mês`]);
+  return out;
+}
+function monthCard() {
+  const m=reviewMonth(), v=S.reviews?.[m], first=statsFrom().slice(0,7);
+  const nav=pager(monthName(m),m>first?'data-review-shift="-1"':'disabled',m<thisMonth()?'data-review-shift="1"':'disabled');
+  if(!v)return card('Retrospectiva','<p class="loading">Juntando o mês...</p>',nav,'month-card');
+  if(!v.days)return card('Retrospectiva',`<p class="muted">${sinceNote(400)||'Nada contado neste mês.'}</p>`,nav,'month-card');
+  const money=modOn('dinheiro')&&(v.money.income_cents||v.money.expense_cents)?`<p class="muted small">Dinheiro: entrou ${currency(v.money.income_cents)}, saiu ${currency(v.money.expense_cents)}.</p>`:'';
+  const photos=v.photos&&v.photos.first!==v.photos.last&&modOn('evolucao')?`<div class="month-photos"><img src="photos.php?action=file&id=${v.photos.first}" alt="Primeira foto do mês" loading="lazy"><img src="photos.php?action=file&id=${v.photos.last}" alt="Última foto do mês" loading="lazy"></div>`:'';
+  return card('Retrospectiva',`<p class="muted small">${v.complete?'O mês inteiro':`De ${dayLabel(v.from)} a ${dayLabel(v.to)}`}.</p><div class="stats">${reviewStats(v).map(([big,label])=>`<div><b>${esc(big)}</b><span>${esc(label)}</span></div>`).join('')}</div>${photos}${money}<div class="actions"><button type="button" class="secondary compact" data-review-image>${icon('image-down')}Salvar como imagem</button></div>`,nav,'month-card');
+}
+async function reviewImage() {
+  const m=reviewMonth(), v=S.reviews?.[m]; if(!v)return;
+  const c=document.createElement('canvas'); c.width=1080; c.height=1350; const x=c.getContext('2d'), stats=reviewStats(v).slice(0,8);
+  x.fillStyle='#0b0d12'; x.fillRect(0,0,1080,1350);
+  x.fillStyle='#36b6ff'; x.fillRect(80,96,72,10);
+  x.fillStyle='#8a93a6'; x.font='600 34px system-ui,sans-serif'; x.fillText('CONTROLE VIDA',80,170);
+  x.fillStyle='#ffffff'; x.font='800 88px system-ui,sans-serif'; const title=monthName(m); x.fillText(title[0].toUpperCase()+title.slice(1),80,270);
+  stats.forEach(([big,label],i)=>{ const col=i%2,row=Math.floor(i/2),px=80+col*480,py=420+row*220;
+    x.fillStyle='#ffffff'; x.font='800 96px system-ui,sans-serif'; x.fillText(big,px,py);
+    x.fillStyle='#aab2c3'; x.font='500 30px system-ui,sans-serif';
+    const words=label.split(' '); let line='',ly=py+50; for(const w of words){ if(x.measureText(line+w).width>420){x.fillText(line.trim(),px,ly);line='';ly+=38;} line+=w+' '; } x.fillText(line.trim(),px,ly); });
+  x.fillStyle='#5c6577'; x.font='500 28px system-ui,sans-serif'; x.fillText(v.complete?'O mês inteiro':`De ${dayLabel(v.from)} a ${dayLabel(v.to)}`,80,1280);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png')), file=new File([blob],`retrospectiva-${m}.png`,{type:'image/png'});
+  if(navigator.canShare?.({files:[file]})){ try{await navigator.share({files:[file],title:`Retrospectiva de ${monthName(m)}`});}catch{} return; }
+  const a=document.createElement('a'), url=URL.createObjectURL(blob); a.href=url; a.download=file.name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000); toast('Imagem salva.');
+}
+
+/* ---- Painel: tudo numa tela, com os blocos que a pessoa escolher, na ordem que quiser ---- */
+const panelBlocks = {semana:['Semana','today'],tarefas:['Tarefas de hoje','today'],habitos:['Hábitos de hoje','habits'],agenda:['Próximos','agenda','agenda'],treino:['Treino da semana','fit:treino','treino'],comida:['Alimentação de hoje','fit:comida','alimentacao'],compras:['Lista de compras','fit:comida','alimentacao'],dinheiro:['Dinheiro do mês','money','dinheiro'],metas:['Metas','you:metas','metas'],carteira:['Pontos e recompensas','you:loja','recompensas'],corpo:['Peso e cintura','progress','evolucao'],notas:['Notas','you:notas','notas'],mes:['Retrospectiva','you:progresso']};
+const panelPrefs = () => { const p=S.settings.panel||{}, keys=Object.keys(panelBlocks), order=[...(p.order||[]).filter(k=>panelBlocks[k]),...keys.filter(k=>!(p.order||[]).includes(k))]; return {order,off:(p.off||[]).filter(k=>panelBlocks[k])}; };
+const panelBody = {
+  semana:()=>{ const w=weekTotals(S.today), t=w.days.find(d=>d.day===S.today); return `<p class="figure"><strong>${num(w.earned)}</strong><span>de ${num(w.target)} pontos da meta da semana</span></p>${bar(w.target?w.earned/w.target:0,'volt')}<p class="muted small">Hoje: ${num(t.earned)} de ${num(t.possible)}. ${w.earned>=w.target&&w.target?'Meta batida.':`Faltam ${num(Math.max(0,w.target-w.earned))}.`}</p>`; },
+  tarefas:()=>{ const list=todayGroups(S.today).work, free=loose().length; return `${list.length?list.slice(0,6).map(r=>row(r,S.today,{move:false})).join(''):'<p class="muted">Nada marcado para hoje.</p>'}${list.length>6?`<p class="muted small">E mais ${list.length-6}.</p>`:''}${free?`<p class="muted small">${plural(free,'tarefa','tarefas')} sem dia.</p>`:''}`; },
+  habitos:()=>{ const g=todayGroups(S.today), list=[...g.morning,...g.middle,...g.night], open=list.filter(r=>!closed(r,S.today)); if(!list.length)return '<p class="muted">Nenhum hábito para hoje.</p>'; return `<p class="muted small">${list.length-open.length} de ${list.length} feitos.</p>${open.slice(0,6).map(r=>row(r,S.today,{move:false})).join('')}${open.length>6?`<p class="muted small">E mais ${open.length-6}.</p>`:''}${open.length?'':`<p class="figure-line">${icon('circle-check')}<span>Tudo feito por hoje.</span></p>`}`; },
+  agenda:()=>{ const ev=upcoming(5); return ev.length?ev.map(eventLine).join(''):'<p class="muted">Nenhum compromisso à frente.</p>'; },
+  treino:()=>{ const week=weekOf(S.today), all=records('workout'), plan=week.flatMap(d=>all.filter(r=>onBoardDay(r,d)).map(r=>({r,d}))), ok=plan.filter(x=>done(x.r,x.d)), next=plan.find(x=>x.d>=S.today&&!done(x.r,x.d)), min=ok.reduce((n,x)=>n+(x.r.details.duration_min||0),0); return `<p class="figure"><strong>${ok.length}</strong><span>de ${plural(plan.length,'treino','treinos')} nesta semana${min?`, ${min} min`:''}</span></p>${next?`<p class="muted small">Próximo: ${esc(next.r.title)}, ${whenLabel(next.d).toLowerCase()}.</p>`:plan.length?'<p class="muted small">Semana de treino fechada.</p>':'<p class="muted small">Nenhum treino planejado.</p>'}`; },
+  comida:()=>{ const days=weekOf(S.today).filter(d=>d<=S.today&&d>=statsFrom()), junk=junkMap(), clean=days.filter(d=>!junk[d]).length, meals=mealsOn(S.today); return `${dayMeters()}<p class="muted small">${meals.length?plural(meals.length,'refeição registrada','refeições registradas'):'Nada registrado'} hoje.${days.length?` ${clean} de ${plural(days.length,'dia','dias')} sem besteira na semana.`:''}</p>`; },
+  compras:()=>{ const open=shopping().filter(x=>!x.done); return open.length?`<ul class="shop">${open.slice(0,8).map(shopLine).join('')}</ul>${open.length>8?`<p class="muted small">E mais ${open.length-8}.</p>`:''}`:'<p class="muted">Nada para comprar.</p>'; },
+  dinheiro:()=>{ const f=financial(thisMonth()); return `<dl class="pair"><div><dt>Entrou</dt><dd>${currency(f.income)}</dd></div><div><dt>Saiu</dt><dd>${currency(f.expense)}</dd></div><div><dt>Saldo</dt><dd>${currency(f.balance)}</dd></div></dl>`; },
+  metas:()=>{ if(!S.game)return '<p class="loading">Juntando seus dias...</p>'; const list=S.game.goals.filter(g=>!pastGoal(g)).slice(0,4); return list.length?list.map(g=>`<div class="panel-goal"><span>${esc(g.title)}${g.status?pill(paceLabel[g.status][0],paceLabel[g.status][1]):''}</span>${g.milestones.length?bar(g.milestones_done/g.milestones.length,'volt'):''}</div>`).join(''):'<p class="muted">Nenhuma meta aberta.</p>'; },
+  carteira:()=>{ const w=S.wallet||{balance:0}, next=side('reward').filter(r=>r.status!=='archived').sort((a,b)=>a.details.price-b.details.price), can=next.filter(r=>r.details.price<=w.balance).at(-1), far=next.find(r=>r.details.price>w.balance); return `<p class="figure"><strong>${num(w.balance)}</strong><span>pontos na carteira</span></p>${can?`<p class="muted small">Já dá para trocar por ${esc(can.title)}.</p>`:''}${far?`<p class="muted small">Faltam ${num(far.details.price-w.balance)} para ${esc(far.title)}.</p>${bar(w.balance/far.details.price,'tint')}`:''}`; },
+  corpo:()=>{ const list=measures(), w=list.filter(r=>r.details.weight_kg), c=list.filter(r=>r.details.waist_cm); if(!w.length&&!c.length)return '<p class="muted">Sem medidas ainda.</p>'; const lw=w.at(-1), fw=w.find(r=>r.day>=shift(S.today,-30))||lw; return `<dl class="pair">${lw?`<div><dt>Peso, ${dayLabel(lw.day)}</dt><dd>${kg(lw.details.weight_kg)}</dd></div>`:''}${c.length?`<div><dt>Cintura</dt><dd>${String(c.at(-1).details.waist_cm).replace('.',',')} cm</dd></div>`:''}</dl>${lw&&fw!==lw?`<p class="muted small">${lw.details.weight_kg>fw.details.weight_kg?'+':'−'}${kg(Math.abs(lw.details.weight_kg-fw.details.weight_kg))} em 30 dias.</p>`:''}`; },
+  notas:()=>{ const list=records('note').slice().sort((a,b)=>(b.updated_at||'').localeCompare(a.updated_at||'')).slice(0,4); return list.length?`<ul class="panel-notes">${list.map(r=>`<li>${icon('sticky-note')}<span>${esc(r.title)}</span></li>`).join('')}</ul>`:'<p class="muted">Nenhuma nota.</p>'; },
+  mes:()=>{ const m=reviewMonth(), v=S.reviews?.[m]; if(!v)return '<p class="loading">Juntando o mês...</p>'; if(!v.days)return `<p class="muted">${sinceNote(400)||'Nada contado neste mês.'}</p>`; return `<p class="muted small">${monthName(m)}</p><div class="stats">${reviewStats(v).slice(0,4).map(([big,label])=>`<div><b>${esc(big)}</b><span>${esc(label)}</span></div>`).join('')}</div>`; },
+};
+function panelView() {
+  const p=panelPrefs(), shown=p.order.filter(k=>!p.off.includes(k)&&(!panelBlocks[k][2]||modOn(panelBlocks[k][2])));
+  const edit=iconButton('sliders-horizontal','Personalizar o painel','data-panel-edit');
+  const cards=shown.map(k=>card(panelBlocks[k][0],panelBody[k](),iconButton('chevron-right',`Abrir ${panelBlocks[k][0]}`,`data-go="${panelBlocks[k][1]}"`),`panel-card panel-${k}`)).join('');
+  return `${wide.matches?head('Painel',longDate(S.today),edit):backHead('Painel',shortDate(S.today),'today',edit)}${shown.length?`<div class="panel">${cards}</div>`:empty('Todos os blocos estão desligados. Toque em personalizar para ligar algum.')}`;
+}
+function panelSheet() {
+  const p=panelPrefs(), list=p.order.filter(k=>!panelBlocks[k][2]||modOn(panelBlocks[k][2]));
+  sheet('Personalizar o painel',`<p class="muted small">Ligue o que quer ver e use as setas para mudar a ordem.</p><div class="panel-opts">${list.map((k,i)=>`<div class="panel-opt"><button type="button" class="module ${p.off.includes(k)?'':'on'}" role="switch" aria-checked="${!p.off.includes(k)}" data-panel-toggle="${k}"><span>${panelBlocks[k][0]}</span><i aria-hidden="true"></i></button>${iconButton('arrow-up',`Subir ${panelBlocks[k][0]}`,`data-panel-move="${k}" data-dir="-1" ${i?'':'disabled'}`)}${iconButton('arrow-down',`Descer ${panelBlocks[k][0]}`,`data-panel-move="${k}" data-dir="1" ${i<list.length-1?'':'disabled'}`)}</div>`).join('')}</div><div class="actions"><button type="button" class="primary close-dialog">Pronto</button></div>`);
+}
+async function panelSave(panel,focusSel) {
+  const before=S.settings.panel; S.settings.panel=panel; render(); panelSheet(); if(focusSel)$(focusSel)?.focus();
+  try { await api('prefs',{panel}); } catch(e) { S.settings.panel=before; render(); panelSheet(); toast(e.message); }
+}
+
+const renderers={painel:panelView,today:todayView,agenda:agendaView,chat:chatView,fit:fitView,money:moneyView,you:youView,habits:habitsView,progress:progressView,history:historyView,settings:settingsView};
 // Redesenhar não pode roubar o foco de quem usa teclado.
 function focusKey() {
   const el=document.activeElement, root=el?.closest?.('#main,#navigation,#bottom-nav'); if(!root||!el.matches('button'))return null;
   const keys=Object.entries(el.dataset).filter(([k])=>k!=='p'); if(!keys.length)return null;
   return `#${root.id} button${keys.map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('')}`;
 }
-const parentView = {settings:'you',history:'you',habits:'today',progress:'fit'};
-const navItem = (key,cls) => { const on=key===S.view||(parentView[S.view]===key&&!(cls==='side-item'&&S.view==='settings')); return `<button type="button" class="${cls} ${on?'on':''} nav-${key}" data-view="${key}" ${key===S.view?'aria-current="page"':''} ${cls==='tab-item'&&key==='chat'?'aria-label="Assistente"':''}>${icon(views[key][1])}<span>${cls==='tab-item'&&key==='chat'?'Chat':views[key][0]}</span></button>`; };
+const parentView = {settings:'you',history:'you',habits:'today',progress:'fit',painel:'today'};
+const navItem = (key,cls) => { const on=key===S.view||(parentView[S.view]===key&&!(cls==='side-item'&&['settings','painel'].includes(S.view))); return `<button type="button" class="${cls} ${on?'on':''} nav-${key}" data-view="${key}" ${key===S.view?'aria-current="page"':''} ${cls==='tab-item'&&key==='chat'?'aria-label="Assistente"':''}>${icon(views[key][1])}<span>${cls==='tab-item'&&key==='chat'?'Chat':views[key][0]}</span></button>`; };
 function render() {
   if(!S.user)return;
   queueMicrotask(updateBadge);
@@ -943,7 +1092,7 @@ function render() {
   shell.classList.toggle('chat-only',S.view==='chat'&&!!S.settings.assistant?.chat_only);
   shell.classList.toggle('board-mode',S.view==='miro');
   const shown=mainViews.filter(viewOn);
-  $('#navigation').innerHTML=[...shown,'you'].map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
+  $('#navigation').innerHTML=[shown[0],'painel',...shown.slice(1),'you'].filter(Boolean).map(k=>navItem(k,'side-item')).join('')+`<span class="side-gap"></span>${navItem('settings','side-item')}`;
   $('#bottom-nav').innerHTML=[...shown,'you'].map(k=>navItem(k,'tab-item')).join('');
   $('#bottom-nav').style.gridTemplateColumns=`repeat(${shown.length+1},1fr)`;
   $('#bottom-nav').classList.toggle('six',shown.length>4);
@@ -959,7 +1108,9 @@ function render() {
   if(S.view==='settings')loadConnections();
   if(S.view==='progress'&&!S.photos)loadPhotos();
   if(S.view==='you'&&S.youTab==='roupas'&&!S.closet)loadCloset();
-  if((!S.game||S.gameStale)&&(S.view==='you'||(S.view==='today'&&wide.matches)))loadGame();
+  if((!S.game||S.gameStale)&&(['you','painel'].includes(S.view)||(S.view==='today'&&wide.matches)))loadGame();
+  if((S.view==='you'&&S.youTab==='progresso')||S.view==='painel')loadReview(reviewMonth());
+  focusPaint();
   if(S.view==='miro')mountBoard();
   if(S.view==='chat'||S.view==='miro'||!roomy.matches||!$('#chat-side').childElementCount)paintChat();
 }
@@ -1260,7 +1411,7 @@ const actions = {
   themePick:async b=>{const t=applyTheme(b.dataset.themePick);S.settings.theme=t;render();try{await api('prefs',{theme:t});}catch{toast('Tema trocado neste aparelho. Não deu para guardar na conta agora.');}},
   module:async b=>{const k=b.dataset.module,was=S.settings.modules_off||[],next=was.includes(k)?was.filter(x=>x!==k):[...was,k];S.settings.modules_off=next;render();try{S.settings.modules_off=(await api('prefs',{modules_off:next})).modules_off;}catch(e){S.settings.modules_off=was;render();throw e;}},
   view:b=>{closeSheet();navigate(b.dataset.view);},
-  go:b=>{const [view,tab]=b.dataset.go.split(':');if(tab)S.youTab=tab;navigate(view);},
+  go:b=>{const [view,tab]=b.dataset.go.split(':');navigate(view);if(tab){if(view==='fit')S.fitTab=tab;else S.youTab=tab;render();}},
   talk:goTalk,
   quick:b=>quickSheet(b.dataset.quick),
   new:b=>b.dataset.new==='note'?openNote(null,!!b.dataset.list):openEditor(b.dataset.new,null,{meal:b.dataset.meal,area:b.dataset.area,day:b.dataset.day,scope:b.dataset.scope,list:b.dataset.list}),
@@ -1343,6 +1494,17 @@ const actions = {
   menuEdit:()=>menuSheet(),
   dishesEdit:()=>dishesSheet(),
   marketList:()=>marketList(),
+  shopToggle:b=>shopToggle(b.dataset.shopToggle),
+  shopRemove:async b=>{shopPut(await api('shopping',{remove:[b.dataset.shopRemove]}));},
+  shopClear:async()=>{shopPut(await api('shopping',{clear_done:true}));toast('Comprados fora da lista.');},
+  shopCopy:async()=>{const text=shopping().filter(x=>!x.done).map(x=>`- ${x.text}`).join('\n');try{await navigator.clipboard.writeText(text);toast('Lista copiada.');}catch{toast('Não deu para copiar.');}},
+  focusOpen:()=>focusSheet(),
+  focusStop:()=>{const run=focusRun();if(!run)return;const min=Math.floor((Date.now()-run.start)/60000);if(min>=5)focusDone(min);else{focusSet(null);toast('Foco cancelado. Menos de 5 minutos não conta.');}},
+  reviewShift:b=>{S.reviewMonth=shiftMonth(reviewMonth(),Number(b.dataset.reviewShift));render();},
+  reviewImage:()=>reviewImage(),
+  panelEdit:()=>panelSheet(),
+  panelToggle:b=>{const p=panelPrefs(),k=b.dataset.panelToggle;panelSave({order:p.order,off:p.off.includes(k)?p.off.filter(x=>x!==k):[...p.off,k]},`[data-panel-toggle="${k}"]`);},
+  panelMove:b=>{const p=panelPrefs(),k=b.dataset.panelMove,vis=p.order.filter(x=>!panelBlocks[x][2]||modOn(panelBlocks[x][2])),i=vis.indexOf(k),j=i+Number(b.dataset.dir);if(j<0||j>=vis.length)return;const order=[...p.order],a=order.indexOf(k),c=order.indexOf(vis[j]);[order[a],order[c]]=[order[c],order[a]];panelSave({order,off:p.off},`[data-panel-move="${k}"][data-dir="${b.dataset.dir}"]`);},
   menuAsk:()=>{const w=menuWeek();S.draft=`Monte meu cardápio de almoço e jantar da semana de ${dayLabel(w[0])} a ${dayLabel(w[6])} e grave, com os ingredientes de cada prato.`;goTalk();},
   waterAdd:async b=>{const ml=Math.max(0,(fit().water[S.day]||0)+Number(b.dataset.waterAdd));S.settings.fit=await api('water',{day:S.day,ml});render();},
   targetsEdit:()=>{const t=fit().targets;sheet('Metas do dia',`<form id="targets-form"><div class="form-grid">${input('protein_g','Proteína (g)','number',t.protein_g||'','min="0" max="500" placeholder="Ex.: 120"')}${input('water_l','Água (litros)','text',t.water_ml?dec(t.water_ml/1000):'','inputmode="decimal" placeholder="Ex.: 2,5"')}</div><p class="muted small">Vazio ou zero desliga o contador. A proteína soma o que você anotar em cada refeição.</p><div class="actions"><button type="submit" class="primary">Salvar</button></div></form>`);},
@@ -1430,6 +1592,8 @@ const forms = {
   'piece-form':async(form,fd)=>{S.closet=await closetApi('update',{id:fd.get('piece'),name:String(fd.get('name')||'').trim(),category:fd.get('category')});closeSheet();render();toast('Peça salva.');},
   'budget-form':async(form,fd)=>{const b={};for(const [k,v] of fd.entries())if(k.startsWith('b:')&&String(v).trim())b[k.slice(2)]=cents(v);S.settings.budgets=await api('budgets',{budgets:b});closeSheet();render();toast('Orçamento salvo.');},
   'settings-form':async(form,fd)=>{await api('settings',{initial_balance_cents:cents(fd.get('balance')),categories:fd.get('categories').split('\n').map(s=>s.trim()).filter(Boolean)});await refresh();toast('Ajustes salvos.');},
+  'shop-form':async(form,fd)=>{const text=String(fd.get('text')||'').trim();if(!text)return;shopPut(await api('shopping',{add:text.split(',').map(x=>x.trim()).filter(Boolean)}));$('#shop-form input')?.focus();},
+  'focus-form':async(form,fd)=>{const r=find(fd.get('what')),min=Number(fd.get('min'))||25;if(!r)return;closeSheet();focusSet({id:r.id,title:r.title,min,start:Date.now(),end:Date.now()+min*60000});toast(`Foco de ${min} min em ${r.title}.`);if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});},
   'season-form':async(form,fd)=>{await api('season',{season_start:fd.get('season_start'),stats_from:fd.get('stats_from')});S.game=null;await refresh();toast('Início atualizado.');}
 };
 document.addEventListener('submit',async event=>{

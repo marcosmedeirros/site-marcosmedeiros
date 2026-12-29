@@ -900,3 +900,4 @@
 :root[data-theme="minimalista"] .bottom-nav.six .tab-item{font-size:12.5px}
 :root[data-theme="caderno"] .bottom-nav.six .tab-item{font-size:15px}
 :root[data-theme="caderno"] .bottom-nav.six .tab-item span{padding:1px 3px}
+:root[data-theme="gamer"] .group-head{flex-wrap:wrap;row-gap:6px}

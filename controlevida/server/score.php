@@ -18,6 +18,46 @@ function cv_stats_from(string $user): string { return cv_settings($user)['stats_
 
 function cv_points(array $r): int { return CV_WEIGHTS[$r['details']['weight'] ?? 'normal'] ?? CV_WEIGHTS['normal']; }
 
+// ---- Bônus: pontos a mais, que não aumentam o que era possível.
+// Foco: 1 ponto a cada 5 minutos de foco numa coisa, até 10 por coisa no dia.
+const CV_FOCUS_CAP = 10;
+function cv_focus_points(array $r, string $day): int { return min(CV_FOCUS_CAP, intdiv((int)($r['details']['focus'][$day] ?? 0), 5)); }
+
+// "Nunca falhe duas vezes": o hábito que não foi feito na última vez em que caía volta valendo em dobro.
+// Só olha do começo da contagem para cá, e nunca antes de o hábito existir.
+function cv_comeback(array $r, string $day, string $floor): bool {
+    $d = $r['details'];
+    if ($r['kind'] !== 'habit' || ($d['recurrence'] ?? 'once') === 'once' || !cv_due($r, $day)) return false;
+    $start = max($floor, $r['day'] !== '' ? $r['day'] : substr($r['created_at'], 0, 10));
+    $done = $d['completed_dates'] ?? [];
+    for ($i = 1; $i <= 31; $i++) {
+        $p = date('Y-m-d', strtotime("$day -$i days"));
+        if ($p < $start) return false;
+        if (cv_due($r, $p)) return !in_array($p, $done, true);
+    }
+    return false;
+}
+function cv_bonus_day(array $r, string $day, string $floor): int {
+    $b = cv_focus_points($r, $day);
+    if (in_array($day, $r['details']['completed_dates'] ?? [], true) && cv_comeback($r, $day, $floor)) $b += cv_points($r);
+    return $b;
+}
+
+// Minutos de foco numa tarefa, hábito ou treino: somam no dia e rendem pontos de bônus.
+function cv_focus(string $user, array $in, string $source = 'web'): array {
+    $r = cv_get($user, cv_text($in['id'] ?? '', 40));
+    if (!in_array($r['kind'], ['task', 'habit', 'workout'], true) || $r['status'] === 'archived') cv_fail('Só dá para focar numa tarefa, hábito ou treino.');
+    $day = cv_day($in['day'] ?? date('Y-m-d')); $min = cv_int($in['minutes'] ?? 0, 1, 180);
+    $focus = $r['details']['focus'] ?? [];
+    $focus[$day] = min(600, (int)($focus[$day] ?? 0) + $min);
+    $limit = date('Y-m-d', strtotime('-400 days'));
+    $focus = array_filter($focus, fn($d) => $d >= $limit, ARRAY_FILTER_USE_KEY); ksort($focus);
+    $r['details']['focus'] = $focus;
+    cv_query('UPDATE cv_records SET details=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=?', [json_encode($r['details'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), cv_now(), $r['id'], $user]);
+    cv_audit($user, 'record.focus', $r['id'], $source);
+    return cv_get($user, $r['id']);
+}
+
 function cv_scores_on(array $r): bool {
     if ($r['kind'] === 'habit' || $r['kind'] === 'task') return true;
     // A logged one-off workout is a diary entry; a planned recurring one is a commitment.
@@ -66,7 +106,7 @@ function cv_score(string $user, ?string $day = null): array {
     $week = array_map(fn($i) => date('Y-m-d', strtotime("$monday +$i days")), range(0, 6));
     $items = array_values(array_filter(cv_list($user), 'cv_scores_on'));
 
-    [$possible, $earned, $days] = cv_week_totals($items, $week);
+    [$possible, $earned, $days] = cv_week_totals($items, $week, cv_stats_from($user));
     $habits = [];
     foreach ($items as $r) if ($r['kind'] === 'habit') {
         $habits[] = ['id' => $r['id'], 'title' => $r['title'], 'weight' => $r['details']['weight'] ?? 'normal'] + cv_streak($r, $day);
@@ -90,11 +130,11 @@ function cv_score(string $user, ?string $day = null): array {
 
 function cv_target(int $possible): int { return (int)(ceil($possible * CV_SCORE_TARGET / CV_WEIGHTS['leve']) * CV_WEIGHTS['leve']); }
 
-function cv_week_totals(array $items, array $week): array {
+function cv_week_totals(array $items, array $week, ?string $bonusFrom = null): array {
     $days = []; $possible = 0; $earned = 0;
     foreach ($week as $d) {
         $p = 0; $e = 0;
-        foreach ($items as $r) { [$rp, $re] = cv_score_day($r, $d); $p += $rp; $e += $re; }
+        foreach ($items as $r) { [$rp, $re] = cv_score_day($r, $d); $p += $rp; $e += $re + ($bonusFrom === null ? 0 : cv_bonus_day($r, $d, $bonusFrom)); }
         $days[] = ['day' => $d, 'possible' => $p, 'earned' => $e];
         $possible += $p; $earned += $e;
     }
@@ -108,15 +148,15 @@ function cv_wallet(string $user, ?string $day = null): array {
     $season = cv_settings($user)['season_start'] ?? CV_SEASON_START;
     $all = cv_list($user, ['archived' => true]);
     $items = array_values(array_filter($all, fn($r) => $r['status'] !== 'archived' && cv_scores_on($r)));
-    $earned = 0; $bonus = 0; $weeks = 0;
+    $earned = 0; $bonus = 0; $weeks = 0; $floor = cv_stats_from($user);
     if ($season <= $day) {
         $t = strtotime($season . ' -' . ((int)date('N', strtotime($season)) - 1) . ' days');
         for (; date('Y-m-d', $t) <= $day; $t = strtotime('+7 days', $t)) {
             $week = array_values(array_filter(array_map(fn($i) => date('Y-m-d', strtotime("+$i days", $t)), range(0, 6)), fn($d) => $d >= $season && $d <= $day));
-            [, $e] = cv_week_totals($items, $week);
+            [, $e] = cv_week_totals($items, $week, $floor);
             $earned += $e;
             // The bonus is judged on the whole week, so a week still running can earn it early.
-            [$p, $full] = cv_week_totals($items, array_map(fn($i) => date('Y-m-d', strtotime("+$i days", $t)), range(0, 6)));
+            [$p, $full] = cv_week_totals($items, array_map(fn($i) => date('Y-m-d', strtotime("+$i days", $t)), range(0, 6)), $floor);
             if ($p > 0 && $full >= cv_target($p) && $week) { $bonus += CV_WEEK_BONUS; $weeks++; }
         }
     }
@@ -299,4 +339,48 @@ function cv_game(string $user, ?string $day = null): array {
     $junk = cv_junk_days($user, $junkFrom, $day);
     $clean = 0; foreach (array_reverse($since(60)) as $d) { if (isset($junk[$d])) break; $clean++; }
     return ['day' => $day, 'from' => $from, 'map' => $map, 'habits' => $habits, 'areas' => $areas, 'week_pattern' => $pattern, 'goals' => $goals, 'challenge' => $challenge, 'junk' => ['days' => $junk, 'clean_streak' => $clean]];
+}
+// Retrospectiva de um mês: o que foi feito, em números. Só conta do começo da contagem para cá.
+function cv_month_review(string $user, string $month): array {
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) cv_fail('Mês inválido.');
+    $today = date('Y-m-d'); $floor = cv_stats_from($user);
+    $from = max($month . '-01', $floor); $to = min(date('Y-m-t', strtotime($month . '-01')), $today);
+    $days = []; for ($t = strtotime($from); $from <= $to && date('Y-m-d', $t) <= $to; $t = strtotime('+1 day', $t)) $days[] = date('Y-m-d', $t);
+    $in = fn(string $d) => $d >= $from && $d <= $to;
+    $all = cv_list($user);
+    $items = array_values(array_filter($all, 'cv_scores_on'));
+    [$possible, $earned] = $days ? cv_week_totals($items, $days, $floor) : [0, 0];
+    $best = null; $streak = null; $habits = [];
+    foreach ($items as $r) if ($r['kind'] === 'habit') {
+        $due = 0; $ok = 0; $run = 0; $top = 0;
+        foreach ($days as $d) { if (!cv_due($r, $d)) continue; $due++; if (cv_done($r, $d)) { $ok++; $run++; $top = max($top, $run); } else $run = 0; }
+        if (!$due) continue;
+        $habits[] = ['title' => $r['title'], 'due' => $due, 'done' => $ok];
+        if ($due >= 3 && (!$best || $ok / $due > $best['done'] / $best['due'])) $best = ['title' => $r['title'], 'due' => $due, 'done' => $ok];
+        if ($top > 1 && (!$streak || $top > $streak['days'])) $streak = ['title' => $r['title'], 'days' => $top];
+    }
+    $trained = []; $km = 0; $minutes = 0; $tasks = 0; $focus = 0; $weights = []; $income = 0; $expense = 0;
+    foreach ($all as $r) {
+        $d = $r['details'];
+        foreach ($d['focus'] ?? [] as $fd => $m) if ($in((string)$fd)) $focus += (int)$m;
+        if ($r['kind'] === 'workout') {
+            $on = ($d['recurrence'] ?? 'once') !== 'once' ? array_values(array_filter($d['completed_dates'] ?? [], $in)) : ($r['status'] === 'done' && $in($d['completed_at'] ?? $r['day']) ? [$d['completed_at'] ?? $r['day']] : []);
+            foreach ($on as $x) { $trained[$x] = true; $minutes += (int)($d['duration_min'] ?? 0); $km += (int)($d['distance_m'] ?? 0) / 1000; }
+        }
+        elseif ($r['kind'] === 'session' && $in($r['day'])) { $trained[$r['day']] = true; }
+        elseif ($r['kind'] === 'task' && ($d['recurrence'] ?? 'once') === 'once' && $r['status'] === 'done' && $in($d['completed_at'] ?? $r['day'])) $tasks++;
+        elseif ($r['kind'] === 'measure' && $in($r['day']) && isset($d['weight_kg'])) $weights[$r['day']] = $d['weight_kg'];
+        elseif ($r['kind'] === 'transaction' && substr($r['day'], 0, 7) === $month) { if ($d['direction'] === 'income') $income += $d['amount_cents']; else $expense += $d['amount_cents']; }
+    }
+    ksort($weights);
+    $junk = $days ? count(cv_junk_days($user, $from, $to)) : 0;
+    $photos = [];
+    if (function_exists('cv_photo_list')) { cv_schema(); $photos = array_values(array_filter(cv_photo_list($user), fn($p) => $in($p['day']))); }
+    return ['month' => $month, 'from' => $from, 'to' => $to, 'days' => count($days), 'complete' => $to < $today && $from === $month . '-01',
+        'points' => ['earned' => $earned, 'possible' => $possible], 'best_habit' => $best, 'best_streak' => $streak, 'habits' => $habits,
+        'workouts' => count($trained), 'workout_minutes' => $minutes, 'km' => round($km, 1), 'tasks_done' => $tasks, 'focus_minutes' => $focus,
+        'clean_days' => max(0, count($days) - $junk), 'junk_days' => $junk,
+        'weight' => $weights ? ['first' => reset($weights), 'last' => end($weights)] : null,
+        'money' => ['income_cents' => $income, 'expense_cents' => $expense],
+        'photos' => $photos ? ['first' => $photos[0]['id'], 'last' => end($photos)['id'], 'count' => count($photos)] : null];
 }

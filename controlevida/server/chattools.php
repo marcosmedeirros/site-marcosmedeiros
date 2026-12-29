@@ -30,6 +30,9 @@ function cv_chat_extra_schema(): array {
             'rest_s' => ['type' => 'integer', 'minimum' => 10, 'maximum' => 600],
             'run' => ['type' => ['object', 'null'], 'properties' => ['start' => $day, 'weeks' => ['type' => 'integer', 'minimum' => 2, 'maximum' => 30], 'from_km' => ['type' => 'number'], 'to_km' => ['type' => 'number'], 'per_week' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 7]]],
         ])],
+        ['name' => 'lista_de_compras', 'description' => 'Lista de compras do mercado. Sem argumentos, mostra. add acrescenta itens (um por item, curto: "Arroz", "Frango 1 kg"). check marca como comprado e uncheck desmarca, pelo texto do item. remove tira. clear_done limpa os comprados. from_menu puxa os ingredientes dos pratos do cardapio da semana (week_of escolhe a semana).', 'inputSchema' => $obj(['add' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'check' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'uncheck' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'remove' => ['type' => 'array', 'maxItems' => 80, 'items' => ['type' => 'string']], 'clear_done' => ['type' => 'boolean'], 'from_menu' => ['type' => 'boolean'], 'week_of' => $day])],
+        ['name' => 'retrospectiva_do_mes', 'description' => 'Numeros de um mes: pontos, melhor habito, maior sequencia, treinos, km, tarefas, minutos de foco, dias sem besteira, peso e dinheiro. month no formato AAAA-MM; sem month, o mes passado.', 'inputSchema' => $obj(['month' => ['type' => 'string', 'pattern' => '^[0-9]{4}-[0-9]{2}$']])],
+        ['name' => 'registrar_foco', 'description' => 'Anota minutos de foco numa tarefa, habito ou treino (id do registro). Rende 1 ponto de bonus a cada 5 minutos, ate 10 por dia em cada coisa.', 'inputSchema' => $obj(['id' => ['type' => 'string'], 'minutes' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 180], 'day' => $day], ['id', 'minutes'])],
         ['name' => 'registrar_agua', 'description' => 'Agua do dia, em ml. modo somar (padrao) acrescenta ao que ja tem ("tomei um copo" = 250); modo total define o total do dia.', 'inputSchema' => $obj(['ml' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 20000], 'modo' => ['type' => 'string', 'enum' => ['somar', 'total']], 'day' => $day], ['ml'])],
         ['name' => 'registrar_medida', 'description' => 'Medidas do corpo num dia: peso (kg) e/ou cintura (cm). Com id e revision corrige uma medida ja salva.', 'inputSchema' => $obj(['id' => $id, 'revision' => ['type' => 'integer', 'minimum' => 1], 'day' => $day, 'weight_kg' => ['type' => 'number'], 'waist_cm' => ['type' => 'number'], 'notes' => ['type' => 'string']])],
         ['name' => 'registrar_sessao', 'description' => 'Treino de musculacao FEITO, com as cargas: title (nome do treino), exercises com as series realizadas. Para so marcar que treinou, use concluir_registro no treino do dia. Com id e revision corrige uma sessao.', 'inputSchema' => $obj(['id' => $id, 'revision' => ['type' => 'integer', 'minimum' => 1], 'day' => $day, 'title' => ['type' => 'string'], 'routine' => ['type' => 'string', 'description' => 'id da ficha, se foi uma.'], 'duration_min' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 1440],
@@ -46,11 +49,14 @@ function cv_chat_extra_names(): array { return array_column(cv_chat_extra_schema
 function cv_chat_extra_reads(string $name, array $d): bool {
     if (in_array($name, ['guarda_roupa', 'consultar_fit'], true)) return true;
     if ($name === 'fotos_de_evolucao') return ($d['acao'] ?? '') === 'listar';
+    if ($name === 'lista_de_compras') return !array_intersect(['add', 'check', 'uncheck', 'remove', 'clear_done', 'from_menu'], array_keys($d));
+    if ($name === 'retrospectiva_do_mes') return true;
     if ($name === 'preferencias') return !array_intersect(['theme', 'modules_off', 'categories'], array_keys($d));
     if ($name === 'orcamento') return empty($d['set']);
     return false;
 }
 
+const CV_PANEL_BLOCKS = ['semana','tarefas','agenda','habitos','treino','comida','compras','dinheiro','metas','carteira','corpo','notas','mes'];
 function cv_prefs(string $user, array $input): array {
     $data = cv_settings($user);
     if (array_key_exists('theme', $input)) $data['theme'] = cv_enum($input['theme'] ?? '', CV_THEMES);
@@ -58,8 +64,15 @@ function cv_prefs(string $user, array $input): array {
         if (!is_array($input['modules_off']) || count($input['modules_off']) > count(CV_MODULES)) cv_fail('Módulos inválidos.');
         $data['modules_off'] = array_values(array_unique(array_map(fn($m) => cv_enum($m, CV_MODULES), $input['modules_off'])));
     }
+    // Painel: quais blocos aparecem e em que ordem.
+    if (array_key_exists('panel', $input)) {
+        $p = $input['panel'];
+        if (!is_array($p) || !is_array($p['order'] ?? []) || !is_array($p['off'] ?? []) || count($p['order'] ?? []) > 40 || count($p['off'] ?? []) > 40) cv_fail('Painel inválido.');
+        $clean = fn(array $l) => array_values(array_unique(array_map(fn($k) => cv_enum($k, CV_PANEL_BLOCKS), $l)));
+        $data['panel'] = ['order' => $clean($p['order'] ?? []), 'off' => $clean($p['off'] ?? [])];
+    }
     cv_save_settings($user, $data);
-    return ['theme' => $data['theme'] ?? 'padrao', 'modules_off' => $data['modules_off'] ?? []];
+    return ['theme' => $data['theme'] ?? 'padrao', 'modules_off' => $data['modules_off'] ?? []] + (isset($data['panel']) ? ['panel' => $data['panel']] : []);
 }
 
 function cv_chat_closet(string $user): array {
@@ -116,6 +129,9 @@ function cv_chat_extra_run(string $user, string $name, array $d): mixed {
             if (!$in) cv_fail('Nada para mudar: envie routines, favorites, targets, rest_s ou run.');
             $f = cv_fit_save($user, $in);
             return ['routines' => $f['routines'], 'favorites' => $f['favorites'], 'targets' => $f['targets'], 'run' => $f['run'], 'rest_s' => $f['rest_s']];
+        case 'lista_de_compras': return cv_shopping($user, array_intersect_key($d, array_flip(['add', 'check', 'uncheck', 'remove', 'clear_done', 'from_menu', 'week_of'])));
+        case 'retrospectiva_do_mes': return cv_month_review($user, is_string($d['month'] ?? null) ? $d['month'] : date('Y-m', strtotime(date('Y-m-01') . ' -1 day')));
+        case 'registrar_foco': $r = cv_focus($user, $d, 'chat'); return ['saved' => $r['id'], 'title' => $r['title'], 'focus_today' => $r['details']['focus'][cv_day(($d['day'] ?? '') !== '' ? $d['day'] : date('Y-m-d'))] ?? 0];
         case 'registrar_agua':
             $ml = cv_int($d['ml'] ?? 0, 0, 20000);
             $have = (int)((cv_settings($user)['fit']['water'] ?? [])[$day()] ?? 0);
