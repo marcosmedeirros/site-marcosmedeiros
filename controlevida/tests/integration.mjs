@@ -218,6 +218,21 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     let pecas=(await(await request(`${base}/closet.php?action=list`)).json()).data.pieces;
     assert.equal(pecas.length,2);
     const tenis=pecas.find(p=>p.category==='tenis'), solta=pecas.find(p=>p.category==='');
+    assert.ok(pecas.every(p=>p.uso===''),'a piece starts without a use');
+    assert.equal((await manda('use',{id:tenis.id,uso:'festa'})).status,400,'only sair or casa');
+    let usos=(await(await manda('use',{id:tenis.id,uso:'sair'})).json()).data.pieces;
+    assert.equal(usos.find(p=>p.id===tenis.id).uso,'sair','the use is kept');
+    assert.equal(usos.find(p=>p.id===solta.id).uso,'','and only on that piece');
+    usos=(await(await manda('update',{id:tenis.id,name:'',category:'tenis'})).json()).data.pieces;
+    assert.equal(usos.find(p=>p.id===tenis.id).uso,'sair','saving name and category leaves the use alone');
+    usos=(await(await manda('update',{id:tenis.id,name:'',category:'tenis',uso:'casa'})).json()).data.pieces;
+    assert.equal(usos.find(p=>p.id===tenis.id).uso,'casa');
+    usos=(await(await manda('use',{id:tenis.id,uso:''})).json()).data.pieces;
+    assert.equal(usos.find(p=>p.id===tenis.id).uso,'','and it can be cleared');
+    res=await envia(png,'image/png',{category:'casaco',uso:'sair'});
+    const comUso=(await res.json()).data.pieces.find(p=>p.category==='casaco');
+    assert.equal(comUso.uso,'sair','the use can come with the upload');
+    await manda('delete',{id:comUso.id});
     assert.ok(tenis&&solta,'the category chosen at upload is kept, and none is allowed');
     for(const tamanho of ['','&size=thumb']) {
       res=await request(`${base}/closet.php?action=file&id=${tenis.id}${tamanho}`);

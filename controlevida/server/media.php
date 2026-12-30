@@ -25,6 +25,8 @@ const CV_CLOSET_TYPES = CV_MEDIA_TYPES;
 const CV_CLOSET_CATS = ['', 'camiseta', 'camiseta:curta', 'camiseta:longa', 'camiseta:regata', 'bermuda', 'calca', 'tenis', 'casaco', 'acessorio'];
 // The first version had broader groups. The ones with an exact match move; the rest go back to "sem categoria".
 const CV_CLOSET_OLD = ['cima' => 'camiseta', 'calcado' => 'tenis', 'baixo' => '', 'outro' => ''];
+// Para que a peça serve: sair, ou casa e treino. Vazio é "ainda não marquei".
+const CV_CLOSET_USES = ['', 'sair', 'casa'];
 const CV_CLOSET_LOOKS = 200;
 const CV_CLOSET_MAX = CV_MEDIA_MAX;
 const CV_CLOSET_SIDE = 1200;     // the piece opened on its own
@@ -93,7 +95,10 @@ function cv_closet_list(string $uid): array {
     $pieces = cv_query('SELECT id,name,category,created_at FROM cv_closet WHERE user_id=? ORDER BY created_at DESC, id DESC', [$uid])->fetchAll();
     $worn = [];
     foreach (cv_query('SELECT piece_id, COUNT(*) AS n, MAX(day) AS last FROM cv_closet_wear WHERE user_id=? GROUP BY piece_id', [$uid]) as $w) $worn[$w['piece_id']] = $w;
+    $uses = [];
+    foreach (cv_query('SELECT piece_id, uso FROM cv_closet_use WHERE user_id=?', [$uid]) as $u) $uses[$u['piece_id']] = $u['uso'];
     foreach ($pieces as &$p) {
+        $p['uso'] = $uses[$p['id']] ?? '';
         if (isset(CV_CLOSET_OLD[$p['category']])) {
             $p['category'] = CV_CLOSET_OLD[$p['category']];
             cv_query('UPDATE cv_closet SET category=? WHERE id=? AND user_id=?', [$p['category'], $p['id'], $uid]);
@@ -130,18 +135,26 @@ function cv_closet_wear(string $uid, string $piece, string $day, bool $on): void
     if ($on) cv_query('INSERT INTO cv_closet_wear (id,user_id,piece_id,day) VALUES (?,?,?,?)', [cv_id(), $uid, $piece, $day]);
 }
 
-function cv_closet_add(string $uid, string $source, string $mime, $name, $category, string $via): string {
+function cv_closet_set_use(string $uid, string $piece, $uso): void {
+    $uso = cv_enum($uso ?? '', CV_CLOSET_USES);
+    cv_query('DELETE FROM cv_closet_use WHERE piece_id=? AND user_id=?', [$piece, $uid]);
+    if ($uso !== '') cv_query('INSERT INTO cv_closet_use (piece_id,user_id,uso) VALUES (?,?,?)', [$piece, $uid, $uso]);
+}
+
+function cv_closet_add(string $uid, string $source, string $mime, $name, $category, string $via, $uso = ''): string {
     if ((int)cv_query('SELECT COUNT(*) FROM cv_closet WHERE user_id=?', [$uid])->fetchColumn() >= CV_CLOSET_LIMIT) cv_fail('O guarda-roupa chegou ao limite de ' . CV_CLOSET_LIMIT . ' peças.');
-    $name = cv_text($name ?? '', 80); $category = cv_enum($category ?? '', CV_CLOSET_CATS);
+    $name = cv_text($name ?? '', 80); $category = cv_enum($category ?? '', CV_CLOSET_CATS); $uso = cv_enum($uso ?? '', CV_CLOSET_USES);
     $id = cv_id();
     $stored = cv_closet_save($source, $id, $mime);
     cv_query('INSERT INTO cv_closet (id,user_id,name,category,mime,created_at) VALUES (?,?,?,?,?,?)', [$id, $uid, $name, $category, $stored ?: $mime, cv_now()]);
+    cv_closet_set_use($uid, $id, $uso);
     cv_audit($uid, 'closet.add', $id, $via);
     return $id;
 }
 
-function cv_closet_update(string $uid, $id, $name, $category): void {
+function cv_closet_update(string $uid, $id, $name, $category, $uso = null): void {
     $row = cv_closet_own($uid, $id);
+    if ($uso !== null) cv_closet_set_use($uid, $row['id'], $uso);
     cv_query('UPDATE cv_closet SET name=?, category=? WHERE id=? AND user_id=?', [cv_text($name ?? '', 80), cv_enum($category ?? '', CV_CLOSET_CATS), $row['id'], $uid]);
 }
 
@@ -150,6 +163,7 @@ function cv_closet_delete(string $uid, $id, string $via): void {
     @unlink(cv_closet_file($row)); @unlink(cv_closet_file($row, true));
     cv_query('DELETE FROM cv_closet WHERE id=? AND user_id=?', [$row['id'], $uid]);
     cv_query('DELETE FROM cv_closet_wear WHERE piece_id=? AND user_id=?', [$row['id'], $uid]);
+    cv_query('DELETE FROM cv_closet_use WHERE piece_id=? AND user_id=?', [$row['id'], $uid]);
     // A look keeps going without the piece, and goes away when it was the last one.
     foreach (cv_query('SELECT id,pieces FROM cv_closet_looks WHERE user_id=?', [$uid])->fetchAll() as $l) {
         $ids = json_decode($l['pieces'], true) ?: [];

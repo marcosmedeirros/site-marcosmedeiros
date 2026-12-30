@@ -781,6 +781,7 @@ const closetSubs = {};
 // Uma lista só, sem subcategoria. Peça antiga marcada só como "camiseta" aparece em Sem categoria até ser arrumada.
 const catMain = c => closetCats[c]?c:'', catSub = () => '';
 const catOptions = () => { const o={'':'Sem categoria'}; for(const [k,l] of Object.entries(closetCats)){o[k]=l;for(const [s,sl] of Object.entries(closetSubs[k]||{}))o[k+':'+s]=l+', '+sl.toLowerCase();} return o; };
+const closetUses = {sair:'Sair',casa:'Casa e treino'};
 const closetSorts = {novo:'Recentes',menos:'Menos usadas',mais:'Mais usadas'};
 const pieceSrc = (r,thumb) => `closet.php?action=file&id=${r.id}${thumb?'&size=thumb':''}`;
 const pieceOf = id => (S.closet?.pieces||[]).find(x=>x.id===id);
@@ -801,18 +802,21 @@ function piecesPane() {
   if(S.closetCat!=='all'&&!inCat(S.closetCat).length){S.closetCat='all';S.closetSub='';}
   const cat=S.closetCat, subs=closetSubs[cat]||{}, mine=cat==='all'?all:inCat(cat);
   if(S.closetSub&&!mine.some(r=>catSub(r.category)===S.closetSub))S.closetSub='';
-  const list=(S.closetSub?mine.filter(r=>catSub(r.category)===S.closetSub):mine).slice();
+  const useN=u=>mine.filter(r=>(r.uso||'')===(u==='none'?'':u)).length;
+  if(S.closetUse&&!useN(S.closetUse))S.closetUse='';
+  const list=(S.closetSub?mine.filter(r=>catSub(r.category)===S.closetSub):mine).filter(r=>!S.closetUse||(r.uso||'')===(S.closetUse==='none'?'':S.closetUse));
   if(S.closetSort!=='novo')list.sort((x,y)=>S.closetSort==='mais'?y.wears-x.wears:x.wears-y.wears||(x.last<y.last?-1:1));
   const chip=(attr,key,on,label,n)=>`<button type="button" class="chip ${on?'on':''}" aria-pressed="${on}" data-closet-${attr}="${key}">${label}<small>${n}</small></button>`;
   const chips=all.length?`<div class="chips closet-chips">${chip('cat','all',cat==='all','Todas',all.length)}${Object.entries(closetCats).filter(([k])=>inCat(k).length).map(([k,l])=>chip('cat',k,cat===k,l,inCat(k).length)).join('')}${loose?chip('cat','none',cat==='none','Sem categoria',loose):''}</div>`:'';
   const subN=s=>mine.filter(r=>catSub(r.category)===s).length;
   const subChips=Object.keys(subs).some(subN)?`<div class="chips closet-chips closet-sub">${chip('sub','',!S.closetSub,'Todas',mine.length)}${Object.entries(subs).filter(([s])=>subN(s)).map(([s,l])=>chip('sub',s,S.closetSub===s,l,subN(s))).join('')}</div>`:'';
+  const useChips=mine.some(r=>r.uso)?`<div class="chips closet-chips closet-sub">${chip('use','',!S.closetUse,'Tudo',mine.length)}${Object.entries(closetUses).filter(([u])=>useN(u)).map(([u,l])=>chip('use',u,S.closetUse===u,l,useN(u))).join('')}${useN('none')?chip('use','none',S.closetUse==='none','Sem marcar',useN('none')):''}</div>`:'';
   const add=`<label class="primary file-label">${icon('plus')}Adicionar peças<input type="file" id="closet-file" accept="image/jpeg,image/png,image/webp" multiple></label>`;
   const sort=all.length>1?`<button type="button" class="chip" data-closet-sort>${icon('arrow-up-down')}${closetSorts[S.closetSort]}</button>`:'';
   const hint=loose&&cat==='all'?`<p class="muted small closet-hint">${plural(loose,'peça ainda sem categoria','peças ainda sem categoria')}. Toque numa peça para dar nome e categoria.</p>`:'';
-  const grid=list.length?`<div class="closet">${list.map(r=>`<button type="button" class="piece" data-piece="${r.id}"><img src="${pieceSrc(r,true)}" alt="${pieceAlt(r)}" loading="lazy" width="200" height="200">${S.closetSort!=='novo'?`<b class="worn">${r.wears}×</b>`:''}${r.name?`<span>${esc(r.name)}</span>`:''}</button>`).join('')}</div>`
+  const grid=list.length?`<div class="closet">${list.map(r=>`<button type="button" class="piece" data-piece="${r.id}"><img src="${pieceSrc(r,true)}" alt="${pieceAlt(r)}" loading="lazy" width="200" height="200">${S.closetSort!=='novo'?`<b class="worn">${r.wears}×</b>`:''}${r.uso?`<b class="use-tag">${closetUses[r.uso]}</b>`:''}${r.name?`<span>${esc(r.name)}</span>`:''}</button>`).join('')}</div>`
     :'<div class="empty"><p>Seu guarda-roupa começa aqui. Escolha várias fotos de uma vez; fundo branco ou recortado fica melhor.</p></div>';
-  return `<div class="bar-line closet-bar">${add}${sort}</div>${chips}${subChips}${hint}${grid}`;
+  return `<div class="bar-line closet-bar">${add}${sort}</div>${chips}${subChips}${useChips}${hint}${grid}`;
 }
 const lookSrc = (l,thumb) => `closet.php?action=file&look=${l.id}&v=${l.photo}${thumb?'&size=thumb':''}`;
 const lookPics = (l,max) => { if(l.photo)return `<div class="look-pics shot"><img src="${lookSrc(l,true)}" alt="Foto usando ${esc(l.name||'o look')}" loading="lazy"></div>`; const ps=l.pieces.map(pieceOf).filter(Boolean); return `<div class="look-pics" data-n="${Math.min(ps.length,max)}">${ps.slice(0,max).map(p=>`<img src="${pieceSrc(p,true)}" alt="${pieceAlt(p)}" loading="lazy">`).join('')}</div>`; };
@@ -826,7 +830,7 @@ function looksPane() {
 }
 function pieceSheet(id) {
   const r=pieceOf(id); if(!r)return; const today=r.last===S.today;
-  sheet(r.name||'Peça',`<div class="piece-view"><img src="${pieceSrc(r)}" alt=""></div><div class="wear-line"><p class="muted small">${wornText(r)}</p><button type="button" class="chip ${today?'on':''}" aria-pressed="${today}" data-piece-wear="${r.id}">${icon('check')}${today?'Usei hoje':'Marcar que usei hoje'}</button></div><form id="piece-form"><input type="hidden" name="piece" value="${r.id}">${input('name','Nome','text',r.name,'maxlength="80" placeholder="Opcional. Ex.: Polo preta"')}${select('category','Categoria',catOptions(),r.category)}<div class="actions"><button type="button" class="secondary danger" data-piece-delete="${r.id}">Apagar</button><button type="submit" class="primary">Salvar</button></div></form>`,true);
+  sheet(r.name||'Peça',`<div class="piece-view"><img src="${pieceSrc(r)}" alt=""></div><div class="wear-line"><p class="muted small">${wornText(r)}</p><button type="button" class="chip ${today?'on':''}" aria-pressed="${today}" data-piece-wear="${r.id}">${icon('check')}${today?'Usei hoje':'Marcar que usei hoje'}</button></div><div class="use-line"><span class="muted small">Para que serve</span>${Object.entries(closetUses).map(([u,l])=>`<button type="button" class="chip ${r.uso===u?'on':''}" aria-pressed="${r.uso===u}" data-piece-use="${r.id}:${u}">${r.uso===u?icon('check'):''}${l}</button>`).join('')}</div><form id="piece-form"><input type="hidden" name="piece" value="${r.id}">${input('name','Nome','text',r.name,'maxlength="80" placeholder="Opcional. Ex.: Polo preta"')}${select('category','Categoria',catOptions(),r.category)}<div class="actions"><button type="button" class="secondary danger" data-piece-delete="${r.id}">Apagar</button><button type="submit" class="primary">Salvar</button></div></form>`,true);
 }
 function lookSheet(id) {
   const l=S.closet.looks.find(x=>x.id===id); if(!l)return; const today=lookWorn(l);
@@ -844,7 +848,7 @@ async function addPieces(files) {
   for(const f of files) {
     try {
       if(f.size>12582912)throw new Error('imagem maior que 12 MB');
-      const body=new FormData(); body.append('foto',f); body.append('category',cat);
+      const body=new FormData(); body.append('foto',f); body.append('category',cat); if(closetUses[S.closetUse])body.append('uso',S.closetUse);
       S.closet=await closetApi('upload',body); ok++;
       if(files.length>1)toast(`Enviando ${ok} de ${files.length}...`);
     } catch(e) { bad=e.message; }
@@ -1727,6 +1731,8 @@ const actions = {
   closetTab:b=>{S.closetTab=b.dataset.closetTab;render();},
   closetCat:b=>{S.closetCat=b.dataset.closetCat;S.closetSub='';render();},
   closetSub:b=>{S.closetSub=b.dataset.closetSub;render();},
+  closetUse:b=>{S.closetUse=b.dataset.closetUse;render();},
+  pieceUse:async b=>{const [id,u]=b.dataset.pieceUse.split(':'),uso=pieceOf(id)?.uso===u?'':u;S.closet=await closetApi('use',{id,uso});render();pieceSheet(id);toast(uso?`Marcada: ${closetUses[uso]}.`:'Desmarcada.');},
   closetSort:()=>{const k=Object.keys(closetSorts);S.closetSort=k[(k.indexOf(S.closetSort)+1)%k.length];render();},
   piece:b=>pieceSheet(b.dataset.piece),
   pieceWear:async b=>{const id=b.dataset.pieceWear,on=pieceOf(id)?.last!==S.today;S.closet=await closetApi('wear',{id,day:S.today,on});render();pieceSheet(id);toast(on?'Marcada como usada hoje.':'Desmarcada.');},

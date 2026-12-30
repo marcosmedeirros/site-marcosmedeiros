@@ -34,11 +34,15 @@ try {
     if ($action === 'upload' && $post) {
         cv_csrf();
         [$tmp, $mime] = cv_media_upload($_FILES['foto'] ?? null);
-        cv_closet_add($uid, $tmp, $mime, $_POST['name'] ?? '', $_POST['category'] ?? '', 'web');
+        cv_closet_add($uid, $tmp, $mime, $_POST['name'] ?? '', $_POST['category'] ?? '', 'web', $_POST['uso'] ?? '');
     } elseif ($action === 'update' && $post) {
         cv_csrf();
         $input = cv_input();
-        cv_closet_update($uid, $input['id'] ?? '', $input['name'] ?? '', $input['category'] ?? '');
+        cv_closet_update($uid, $input['id'] ?? '', $input['name'] ?? '', $input['category'] ?? '', $input['uso'] ?? null);
+    } elseif ($action === 'use' && $post) {
+        cv_csrf();
+        $input = cv_input();
+        cv_closet_set_use($uid, cv_closet_own($uid, $input['id'] ?? '')['id'], $input['uso'] ?? '');
     } elseif ($action === 'delete' && $post) {
         cv_csrf();
         cv_closet_delete($uid, cv_input()['id'] ?? '', 'web');

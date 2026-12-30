@@ -18,7 +18,7 @@ function cv_chat_extra_schema(): array {
     $exercise = $obj(['name' => ['type' => 'string'], 'sets' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 12], 'reps' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200], 'kg' => ['type' => 'number', 'minimum' => 0]], ['name']);
     return [
         ['name' => 'guarda_roupa', 'description' => 'Lista o guarda-roupa: pecas (id, nome, categoria, quantas vezes usou, ultimo uso) e looks (id, nome, pecas, se tem foto). Consulte antes de editar, montar look ou marcar uso.', 'inputSchema' => $obj([])],
-        ['name' => 'salvar_peca', 'description' => 'Guarda-roupa. Com foto (codigo de uma foto anexada): cadastra uma peca nova a partir dela; de um nome curto pelo que voce ve (ex.: "Camiseta preta lisa") e a categoria. Com id: muda nome ou categoria de uma peca que ja existe. Varias fotos: uma chamada por foto.', 'inputSchema' => $obj(['foto' => $foto, 'id' => $id, 'name' => ['type' => 'string', 'maxLength' => 80], 'category' => $cat])],
+        ['name' => 'salvar_peca', 'description' => 'Guarda-roupa. Com foto (codigo de uma foto anexada): cadastra uma peca nova a partir dela; de um nome curto pelo que voce ve (ex.: "Camiseta preta lisa") e a categoria. Com id: muda nome, categoria ou uso de uma peca que ja existe. uso: sair (roupa de sair) ou casa (roupa de casa e treino); so preencha se ele disser. Varias fotos: uma chamada por foto.', 'inputSchema' => $obj(['foto' => $foto, 'id' => $id, 'name' => ['type' => 'string', 'maxLength' => 80], 'category' => $cat, 'uso' => ['type' => 'string', 'enum' => ['', 'sair', 'casa']]])],
         ['name' => 'salvar_look', 'description' => 'Cria um look (name e pieces: ids das pecas, de 1 a 12) ou atualiza um existente (id). foto: codigo de uma foto anexada da pessoa usando o look, que fica guardada nele. remover_foto tira a foto do look.', 'inputSchema' => $obj(['id' => $id, 'name' => ['type' => 'string', 'maxLength' => 80], 'pieces' => ['type' => 'array', 'items' => $id, 'maxItems' => 12], 'foto' => $foto, 'remover_foto' => ['type' => 'boolean']])],
         ['name' => 'usar_roupa', 'description' => 'Marca que a pessoa usou uma peca (peca_id) ou um look inteiro (look_id) num dia. on=false desfaz.', 'inputSchema' => $obj(['peca_id' => $id, 'look_id' => $id, 'day' => $day, 'on' => ['type' => 'boolean']])],
         ['name' => 'apagar_roupa', 'description' => 'Apaga de vez uma peca (peca_id) ou um look (look_id), com a foto. Nao tem volta: so com pedido claro da pessoa.', 'inputSchema' => $obj(['peca_id' => $id, 'look_id' => $id])],
@@ -91,7 +91,7 @@ function cv_prefs(string $user, array $input): array {
 
 function cv_chat_closet(string $user): array {
     $all = cv_closet_list($user);
-    return ['pieces' => array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'category' => $p['category'], 'wears' => $p['wears'], 'last' => $p['last']], $all['pieces']),
+    return ['pieces' => array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'category' => $p['category'], 'uso' => $p['uso'], 'wears' => $p['wears'], 'last' => $p['last']], $all['pieces']),
         'looks' => array_map(fn($l) => ['id' => $l['id'], 'name' => $l['name'], 'pieces' => $l['pieces'], 'has_photo' => $l['photo'] !== ''], $all['looks'])];
 }
 
@@ -105,12 +105,12 @@ function cv_chat_extra_run(string $user, string $name, array $d): mixed {
         case 'salvar_peca':
             if (($d['id'] ?? '') !== '') {
                 $row = cv_closet_own($user, $d['id']);
-                cv_closet_update($user, $row['id'], $d['name'] ?? $row['name'], $d['category'] ?? (CV_CLOSET_OLD[$row['category']] ?? $row['category']));
+                cv_closet_update($user, $row['id'], $d['name'] ?? $row['name'], $d['category'] ?? (CV_CLOSET_OLD[$row['category']] ?? $row['category']), $d['uso'] ?? null);
                 return ['saved' => $row['id']];
             }
             if (($d['foto'] ?? '') === '') cv_fail('Para cadastrar uma peça, a pessoa precisa mandar a foto dela na conversa. Peça a foto.');
             $a = cv_attach_need($user, $d['foto']);
-            return ['saved' => cv_closet_add($user, cv_attach_file($a), $a['mime'], $d['name'] ?? '', $d['category'] ?? '', 'chat')];
+            return ['saved' => cv_closet_add($user, cv_attach_file($a), $a['mime'], $d['name'] ?? '', $d['category'] ?? '', 'chat', $d['uso'] ?? '')];
         case 'salvar_look':
             $look = ($d['id'] ?? '') !== '' ? cv_closet_own_look($user, $d['id']) : null;
             $a = ($d['foto'] ?? '') !== '' ? cv_attach_need($user, $d['foto']) : null;
