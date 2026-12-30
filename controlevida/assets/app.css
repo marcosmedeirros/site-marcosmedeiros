@@ -1289,3 +1289,4 @@ a.primary,a.secondary{text-decoration:none}
 .use-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
 .use-line>span{flex:1 0 100%}
 .use-line .chip.on{background:var(--ink);color:var(--bg)}
+.use-line .chip.on svg{color:inherit}

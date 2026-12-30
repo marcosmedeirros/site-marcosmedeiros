@@ -400,7 +400,7 @@
 :root[data-theme="placar"] .month-day{font-style:italic;font-weight:700;font-size:19px}
 :root[data-theme="placar"] .month-day.on{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 :root[data-theme="placar"] .month-day.on em{color:var(--accent-ink)}
-:root[data-theme="placar"] .closet-chips .chip.on,:root[data-theme="placar"] .wear-line .chip.on{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+:root[data-theme="placar"] .closet-chips .chip.on,:root[data-theme="placar"] .wear-line .chip.on,:root[data-theme="placar"] .use-line .chip.on{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 :root[data-theme="placar"] .msg.me{background:var(--accent);color:var(--accent-ink);border-radius:6px}
 :root[data-theme="placar"] .chat-hello h2{font-size:30px}
 :root[data-theme="placar"] .side-item.on{color:var(--accent);background:none;box-shadow:inset 3px 0 0 var(--accent);border-radius:0}
@@ -618,7 +618,7 @@
 :root[data-theme="gamer"] .month-day.on :is(em,span){color:var(--accent-ink)}
 :root[data-theme="gamer"] .fit-day{box-shadow:inset 0 0 0 2px var(--surface-3);background:none}
 :root[data-theme="gamer"] .fit-day.lit{background:var(--green);box-shadow:none}
-:root[data-theme="gamer"] .closet-chips .chip.on,:root[data-theme="gamer"] .wear-line .chip.on{background:var(--green);color:var(--green-ink);box-shadow:none}
+:root[data-theme="gamer"] .closet-chips .chip.on,:root[data-theme="gamer"] .wear-line .chip.on,:root[data-theme="gamer"] .use-line .chip.on{background:var(--green);color:var(--green-ink);box-shadow:none}
 :root[data-theme="gamer"] .msg.me{background:var(--accent);color:var(--accent-ink);padding:10px 12px}
 :root[data-theme="gamer"] .msg.ai{background:var(--surface);padding:10px 12px;box-shadow:inset 0 0 0 2px var(--line-strong)}
 :root[data-theme="gamer"] .chat-form{border-width:2px;background:var(--surface)}
@@ -871,7 +871,7 @@
 :root[data-theme="caderno"] .cell.on:disabled{background:none}
 :root[data-theme="caderno"] .train-sets .on,:root[data-theme="caderno"] .run-weeks .ok{background:var(--hl);color:var(--ink)}
 :root[data-theme="caderno"] .run-weeks .ok :is(small,b){color:var(--ink)}
-:root[data-theme="caderno"] .closet-chips .chip.on,:root[data-theme="caderno"] .wear-line .chip.on{background:var(--hl);color:var(--ink)}
+:root[data-theme="caderno"] .closet-chips .chip.on,:root[data-theme="caderno"] .wear-line .chip.on,:root[data-theme="caderno"] .use-line .chip.on{background:var(--hl);color:var(--ink)}
 :root[data-theme="caderno"] .msg{font-size:18px}
 :root[data-theme="caderno"] .msg.me{background:var(--hl);color:var(--ink);padding:6px 12px}
 :root[data-theme="caderno"] .msg.ai{color:var(--accent)}
