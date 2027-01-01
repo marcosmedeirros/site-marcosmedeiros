@@ -44,7 +44,10 @@ try {
     elseif ($action === 'reschedule' && $post) $data = cv_reschedule($uid,$input);
     elseif ($action === 'redeem' && $post) $data = cv_redeem($uid,$input);
     elseif ($action === 'season' && $post) { $data = cv_settings($uid); foreach (['season_start','stats_from'] as $k) if (($input[$k] ?? '') !== '') $data[$k] = cv_day($input[$k]); cv_save_settings($uid,$data); $data = ['season_start'=>$data['season_start'] ?? CV_SEASON_START,'stats_from'=>cv_stats_from($uid)]; }
-    elseif ($action === 'chat_send' && $post) { cv_limit('chat:' . $uid, 40, 600); $data = cv_chat_send($uid, (string)($input['text'] ?? ''), fn() => cv_attach_incoming($uid)); }
+    elseif ($action === 'chat_send' && $post) { cv_limit('chat:' . $uid, 40, 600); try { $data = cv_chat_send($uid, (string)($input['text'] ?? ''), fn() => cv_attach_incoming($uid)); }
+        // O chat é só do dono da conta: o erro interno aparece para ele, em vez de um 'tente novamente' sem pista.
+        catch (DomainException $e) { throw $e; }
+        catch (Throwable $e) { error_log('ControleVida chat: ' . get_class($e) . ' ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine()); cv_fail('O chat falhou no servidor (' . (new ReflectionClass($e))->getShortName() . ' em ' . basename($e->getFile()) . ':' . $e->getLine() . '): ' . mb_substr(preg_replace('/\s+/', ' ', $e->getMessage()), 0, 220), 503); } }
     elseif ($action === 'chat_file') {
         $row = cv_attach_row($uid, $_GET['id'] ?? '');
         $file = $row ? cv_attach_file($row, true) : '';
