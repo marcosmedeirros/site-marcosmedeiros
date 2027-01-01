@@ -213,7 +213,13 @@ function cv_details(string $kind, array $d, array $old = []): array {
         if (isset($old['completed_at'])) $out['completed_at'] = $old['completed_at'];
     }
     // Diário: uma frase (no título) e uma nota de 1 a 5 para o dia; 0 é sem nota.
-    if ($kind === 'journal') $out['rating'] = cv_int($d['rating'] ?? ($old['rating'] ?? 0), 0, 5);
+    // O dia também pode ser um marco (um título curto) e ter uma foto; a foto só muda pelo caminho próprio (server/life.php).
+    if ($kind === 'journal') {
+        $out['rating'] = cv_int($d['rating'] ?? ($old['rating'] ?? 0), 0, 5);
+        $m = cv_text(array_key_exists('milestone', $d) ? $d['milestone'] : ($old['milestone'] ?? ''), 80);
+        if ($m !== '') $out['milestone'] = $m;
+        if (!empty($old['photo'])) $out['photo'] = $old['photo'];
+    }
     return $out;
 }
 

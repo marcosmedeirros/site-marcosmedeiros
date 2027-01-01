@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/score.php';
 require_once __DIR__ . '/extras.php';
+require_once __DIR__ . '/media.php';
 
 // Livros, diário de uma linha, dia mínimo e corridas. Livro e diário são registros (kind book e
 // journal); o PDF do livro fica fora de public_html, como as fotos, e só chega a quem está logado.
@@ -98,24 +99,66 @@ function cv_books_goals(string $user): void {
     }
 }
 
-/* ---------------- Diário de uma linha ---------------- */
+/* ---------------- Linha do tempo: o dia em uma linha, uma foto e, às vezes, um marco ---------------- */
 
-// Uma entrada por dia: uma frase e uma nota de 1 a 5. Mandar só a nota ou só a frase mantém a outra.
+// Uma entrada por dia: uma frase, uma nota de 1 a 5, um marco e uma foto, cada um opcional.
+// Mandar só uma parte mantém as outras.
 function cv_journal(string $user, array $in, string $source = 'web'): ?array {
     $day = cv_day(($in['day'] ?? '') !== '' ? $in['day'] : date('Y-m-d'));
     if ($day > date('Y-m-d')) cv_fail('O diário é do que já aconteceu.');
     $old = cv_list($user, ['kind' => 'journal', 'from' => $day, 'to' => $day])[0] ?? null;
     if (($in['remove'] ?? false) === true) {
-        if ($old) cv_mark($user, ['id' => $old['id'], 'revision' => $old['revision'], 'archived' => true], $source, true);
+        if ($old) { $old = cv_day_unphoto($user, $old); cv_mark($user, ['id' => $old['id'], 'revision' => $old['revision'], 'archived' => true], $source, true); }
         return null;
     }
     $text = array_key_exists('text', $in) ? cv_text($in['text'], 200) : ($old && $old['title'] !== '-' ? $old['title'] : '');
     $rating = array_key_exists('rating', $in) ? cv_int($in['rating'], 0, 5) : (int)($old['details']['rating'] ?? 0);
-    if ($text === '' && !$rating) cv_fail('Escreva uma linha ou dê uma nota para o dia.');
-    return cv_save($user, ($old ? ['id' => $old['id'], 'revision' => $old['revision']] : []) + ['kind' => 'journal', 'title' => $text !== '' ? $text : '-', 'day' => $day, 'details' => ['rating' => $rating]], $source);
+    $mark = array_key_exists('milestone', $in) ? cv_text($in['milestone'], 80) : (string)($old['details']['milestone'] ?? '');
+    if ($text === '' && !$rating && $mark === '' && empty($old['details']['photo'])) cv_fail('Escreva uma linha ou dê uma nota para o dia.');
+    return cv_save($user, ($old ? ['id' => $old['id'], 'revision' => $old['revision']] : []) + ['kind' => 'journal', 'title' => $text !== '' ? $text : '-', 'day' => $day, 'details' => ['rating' => $rating, 'milestone' => $mark]], $source);
+}
+function cv_journal_slim(array $r): array {
+    return ['day' => $r['day'], 'text' => $r['title'] === '-' ? '' : $r['title'], 'rating' => (int)($r['details']['rating'] ?? 0), 'milestone' => (string)($r['details']['milestone'] ?? ''), 'has_photo' => !empty($r['details']['photo'])];
 }
 function cv_journal_list(string $user, string $from, string $to): array {
-    return array_map(fn($r) => ['day' => $r['day'], 'text' => $r['title'] === '-' ? '' : $r['title'], 'rating' => (int)($r['details']['rating'] ?? 0)], array_reverse(cv_list($user, ['kind' => 'journal', 'from' => $from, 'to' => $to])));
+    return array_map('cv_journal_slim', array_reverse(cv_list($user, ['kind' => 'journal', 'from' => $from, 'to' => $to])));
+}
+
+// A foto do dia: uma por dia, guardada fora de public_html em dois tamanhos e servida só a quem
+// está logado (day.php). No registro fica "mime versão"; a versão muda quando a foto é trocada.
+const CV_DAY_SIDE = 1600;
+const CV_DAY_THUMB = 360;
+function cv_day_dir(): string {
+    $dir = cv_config()['data_dir'] . '/dias';
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) cv_fail('Não foi possível guardar a foto.', 500);
+    return $dir;
+}
+function cv_day_file(array $r, bool $thumb = false): string {
+    $mime = explode(' ', (string)($r['details']['photo'] ?? ''))[0];
+    return cv_day_dir() . '/' . preg_replace('/[^a-zA-Z0-9]/', '', $r['id']) . ($thumb ? '.t' : '') . '.' . (CV_MEDIA_TYPES[$mime] ?? 'jpg');
+}
+function cv_day_unphoto(string $user, array $r): array {
+    if (empty($r['details']['photo'])) return $r;
+    @unlink(cv_day_file($r)); @unlink(cv_day_file($r, true));
+    $d = $r['details']; unset($d['photo']);
+    return cv_book_put($user, $r, $d, 'day.unphoto', 'web');
+}
+function cv_day_photo(string $user, string $day, string $source, string $mime, string $via = 'web'): array {
+    if ($day > date('Y-m-d')) cv_fail('A foto é de um dia que já chegou.');
+    $r = cv_list($user, ['kind' => 'journal', 'from' => $day, 'to' => $day])[0] ?? cv_save($user, ['kind' => 'journal', 'title' => '-', 'day' => $day, 'details' => ['rating' => 0]], $via);
+    $r = cv_day_unphoto($user, $r);
+    $stored = cv_closet_save($source, preg_replace('/[^a-zA-Z0-9]/', '', $r['id']), $mime, cv_day_dir(), ['' => CV_DAY_SIDE, '.t' => CV_DAY_THUMB]) ?: $mime;
+    $d = $r['details']; $d['photo'] = $stored . ' ' . bin2hex(random_bytes(4));
+    return cv_book_put($user, $r, $d, 'day.photo', $via);
+}
+// Tirar a foto de um dia que só tinha a foto apaga o dia.
+function cv_day_photo_clear(string $user, string $day): ?array {
+    $r = cv_list($user, ['kind' => 'journal', 'from' => $day, 'to' => $day])[0] ?? null;
+    if (!$r) return null;
+    $r = cv_day_unphoto($user, $r);
+    if ($r['title'] !== '-' || ($r['details']['rating'] ?? 0) > 0 || ($r['details']['milestone'] ?? '') !== '') return $r;
+    cv_mark($user, ['id' => $r['id'], 'revision' => $r['revision'], 'archived' => true], 'web', true);
+    return null;
 }
 
 /* ---------------- Dia mínimo ---------------- */

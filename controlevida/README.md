@@ -23,7 +23,7 @@ Aplicação PHP + PDO (MySQL em produção, SQLite nos testes e na prévia local
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `index.php`, `api.php`, `mcp.php`, `oauth.php`, `metadata.php`, `calendar.php`, `widget.php`, `photos.php`, `strava.php`, `atalhos.php` | Páginas e endpoints públicos |
+| `index.php`, `api.php`, `mcp.php`, `oauth.php`, `metadata.php`, `calendar.php`, `widget.php`, `photos.php`, `day.php`, `strava.php`, `atalhos.php` | Páginas e endpoints públicos |
 | `install.php` | Instalador web de uso único (some depois de configurado) |
 | `assets/` | Interface (CSS, JS, ícones Lucide) |
 | `server/` | Código do servidor; nunca servido |

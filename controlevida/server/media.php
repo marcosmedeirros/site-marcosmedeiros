@@ -66,8 +66,8 @@ function cv_media_upright($image, string $source, string $mime) {
 // Re-encodes the piece and its thumbnail. Cut-out photos keep their transparent background, and
 // re-encoding drops the EXIF block. Returns the stored mime, or '' when the server cannot edit images
 // and the original was kept as it came.
-function cv_closet_save(string $source, string $id, string $mime): string {
-    $base = cv_closet_dir() . '/' . $id;
+function cv_closet_save(string $source, string $id, string $mime, ?string $dir = null, array $sizes = ['' => CV_CLOSET_SIDE, '.t' => CV_CLOSET_THUMB]): string {
+    $base = ($dir ?? cv_closet_dir()) . '/' . $id;
     $data = file_get_contents($source);
     if (!function_exists('imagecreatefromstring')) {
         if (file_put_contents($base . '.' . CV_CLOSET_TYPES[$mime], $data, LOCK_EX) === false) cv_fail('Não foi possível guardar a foto.', 500);
@@ -82,7 +82,7 @@ function cv_closet_save(string $source, string $id, string $mime): string {
     $alpha = $mime !== 'image/jpeg';
     $stored = $webp ? 'image/webp' : ($alpha ? 'image/png' : 'image/jpeg');
     $ext = CV_CLOSET_TYPES[$stored];
-    foreach (['' => CV_CLOSET_SIDE, '.t' => CV_CLOSET_THUMB] as $tag => $side) {
+    foreach ($sizes as $tag => $side) {
         $out = cv_closet_scale($image, $side);
         $file = $base . $tag . '.' . $ext;
         $ok = $webp ? imagewebp($out, $file, 84) : ($alpha ? imagepng($out, $file, 7) : imagejpeg($out, $file, 86));

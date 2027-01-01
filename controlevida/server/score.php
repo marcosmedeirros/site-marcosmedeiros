@@ -371,7 +371,7 @@ function cv_month_review(string $user, string $month): array {
         elseif ($r['kind'] === 'session' && $in($r['day'])) { $trained[$r['day']] = true; }
         elseif ($r['kind'] === 'task' && ($d['recurrence'] ?? 'once') === 'once' && $r['status'] === 'done' && $in($d['completed_at'] ?? $r['day'])) $tasks++;
         elseif ($r['kind'] === 'book') { if (($d['status'] ?? '') === 'lido' && $in($d['finished'] ?? '')) $booksDone++; foreach ($d['log'] ?? [] as $ld => $n) if ($in((string)$ld)) $pagesRead += (int)$n; }
-        elseif ($r['kind'] === 'journal' && $in($r['day'])) { $notes[] = $r; if (($d['rating'] ?? 0) > 0) $rated[] = (int)$d['rating']; }
+        elseif ($r['kind'] === 'journal' && $in($r['day']) && ($r['title'] !== '-' || ($d['rating'] ?? 0) > 0)) { $notes[] = $r; if (($d['rating'] ?? 0) > 0) $rated[] = (int)$d['rating']; }
         elseif ($r['kind'] === 'measure' && $in($r['day']) && isset($d['weight_kg'])) $weights[$r['day']] = $d['weight_kg'];
         elseif ($r['kind'] === 'transaction' && substr($r['day'], 0, 7) === $month) { if ($d['direction'] === 'income') $income += $d['amount_cents']; else $expense += $d['amount_cents']; }
     }

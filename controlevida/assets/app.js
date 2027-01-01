@@ -9,7 +9,7 @@ const themes = window.CV_THEMES;
 const themeNow = () => { const t=document.documentElement.dataset.theme||'padrao'; return themes[t]?t:'padrao'; };
 const applyTheme = t => window.cvTheme(t,true);
 // Módulos: partes do app que dá para desligar. Some da tela; os dados ficam guardados.
-const modules = {agenda:['Agenda','calendar-days','Semana, mês e tarefas sem dia'],assistente:['Assistente','sparkles','Conversa e memória'],treino:['Treino','dumbbell','Fichas, cargas e corrida'],alimentacao:['Alimentação','utensils','Refeições, cardápio, proteína e água'],dinheiro:['Dinheiro','wallet','Gastos, entradas e patrimônio'],metas:['Metas','target','Metas do ano e marcos'],recompensas:['Recompensas','gift','Loja de pontos'],roupas:['Guarda-roupa','shirt','Peças e looks'],notas:['Notas','notebook-pen','Notas e listas'],evolucao:['Evolução','camera','Foto da semana, peso e cintura'],livros:['Livros','book-open','Estante, páginas e PDFs'],diario:['Diário','pen-line','Uma linha e uma nota por dia'],desejos:['Desejos','heart','O que você quer comprar']};
+const modules = {agenda:['Agenda','calendar-days','Semana, mês e tarefas sem dia'],assistente:['Assistente','sparkles','Conversa e memória'],treino:['Treino','dumbbell','Fichas, cargas e corrida'],alimentacao:['Alimentação','utensils','Refeições, cardápio, proteína e água'],dinheiro:['Dinheiro','wallet','Gastos, entradas e patrimônio'],metas:['Metas','target','Metas do ano e marcos'],recompensas:['Recompensas','gift','Loja de pontos'],roupas:['Guarda-roupa','shirt','Peças e looks'],notas:['Notas','notebook-pen','Notas e listas'],evolucao:['Evolução','camera','Foto da semana, peso e cintura'],livros:['Livros','book-open','Estante, páginas e PDFs'],diario:['Linha do tempo','milestone','Foto, linha e marcos de cada dia'],desejos:['Desejos','heart','O que você quer comprar']};
 const modOn = k => !(S.settings?.modules_off||[]).includes(k);
 const viewOn = v => ({agenda:modOn('agenda'),chat:modOn('assistente'),money:modOn('dinheiro'),progress:modOn('evolucao'),fit:modOn('treino')||modOn('alimentacao')})[v]??true;
 
@@ -857,7 +857,7 @@ async function addPieces(files) {
   toast(bad?`${plural(ok,'peça guardada','peças guardadas')}, ${files.length-ok} não: ${bad}`:plural(ok,'peça guardada','peças guardadas')+(cat?` em ${catOptions()[cat]}.`:'.'));
 }
 function youView() {
-  const list=[['progresso','Progresso'],['metas','Metas','metas'],['loja','Recompensas','recompensas'],['roupas','Roupas','roupas'],['livros','Livros','livros'],['diario','Diário','diario'],['desejos','Desejos','desejos'],['notas','Notas','notas'],['memoria','Memória','assistente'],['temas','Temas']].filter(x=>!x[2]||modOn(x[2]));
+  const list=[['progresso','Progresso'],['metas','Metas','metas'],['loja','Recompensas','recompensas'],['roupas','Roupas','roupas'],['livros','Livros','livros'],['diario','Linha do tempo','diario'],['desejos','Desejos','desejos'],['notas','Notas','notas'],['memoria','Memória','assistente'],['temas','Temas']].filter(x=>!x[2]||modOn(x[2]));
   if(!list.some(x=>x[0]===S.youTab))S.youTab='progresso';
   const needs=['progresso','metas'].includes(S.youTab);
   const body=needs&&!S.game?'<p class="loading">Juntando seus dias...</p>':{progresso:progressoTab,metas:metasTab,loja:lojaTab,roupas:roupasTab,livros:livrosTab,diario:diarioTab,desejos:desejosTab,notas:notasTab,memoria:memoriaTab,temas:temasTab}[S.youTab]();
@@ -1076,7 +1076,7 @@ function reviewStats(v) {
   out.push([`${v.clean_days}`,`de ${plural(v.days,'dia','dias')} sem besteira`]);
   if(v.books?.finished)out.push([`${v.books.finished}`,v.books.finished===1?'livro terminado':'livros terminados']);
   if(v.books?.pages)out.push([num(v.books.pages),'páginas lidas']);
-  if(v.journal?.avg)out.push([dec(v.journal.avg),`nota média de ${plural(v.journal.rated,'dia','dias')} no diário`]);
+  if(v.journal?.avg)out.push([dec(v.journal.avg),`nota média de ${plural(v.journal.rated,'dia','dias')} na linha do tempo`]);
   if(v.weight)out.push([kg(v.weight.last),v.weight.first===v.weight.last?'no peso':`no peso, ${v.weight.last>v.weight.first?'+':'−'}${kg(Math.abs(v.weight.last-v.weight.first))} no mês`]);
   return out;
 }
@@ -1107,7 +1107,7 @@ async function reviewImage() {
 }
 
 /* ---- Painel: tudo numa tela, com os blocos que a pessoa escolher, na ordem que quiser ---- */
-const panelBlocks = {semana:['Semana','today'],tarefas:['Tarefas de hoje','today'],habitos:['Hábitos de hoje','habits'],agenda:['Próximos','agenda','agenda'],treino:['Treino da semana','fit:treino','treino'],comida:['Alimentação de hoje','fit:comida','alimentacao'],compras:['Lista de compras','fit:comida','alimentacao'],dinheiro:['Dinheiro do mês','money','dinheiro'],metas:['Metas','you:metas','metas'],carteira:['Pontos e recompensas','you:loja','recompensas'],corpo:['Peso e cintura','progress','evolucao'],notas:['Notas','you:notas','notas'],mes:['Retrospectiva','you:progresso'],livros:['Livros','you:livros','livros'],diario:['Diário','you:diario','diario'],corridas:['Corridas','fit:treino','treino']};
+const panelBlocks = {semana:['Semana','today'],tarefas:['Tarefas de hoje','today'],habitos:['Hábitos de hoje','habits'],agenda:['Próximos','agenda','agenda'],treino:['Treino da semana','fit:treino','treino'],comida:['Alimentação de hoje','fit:comida','alimentacao'],compras:['Lista de compras','fit:comida','alimentacao'],dinheiro:['Dinheiro do mês','money','dinheiro'],metas:['Metas','you:metas','metas'],carteira:['Pontos e recompensas','you:loja','recompensas'],corpo:['Peso e cintura','progress','evolucao'],notas:['Notas','you:notas','notas'],mes:['Retrospectiva','you:progresso'],livros:['Livros','you:livros','livros'],diario:['Linha do tempo','you:diario','diario'],corridas:['Corridas','fit:treino','treino']};
 const panelPrefs = () => { const p=S.settings.panel||{}, keys=Object.keys(panelBlocks), order=[...(p.order||[]).filter(k=>panelBlocks[k]),...keys.filter(k=>!(p.order||[]).includes(k))]; return {order,off:(p.off||[]).filter(k=>panelBlocks[k])}; };
 const panelBody = {
   semana:()=>{ const w=weekTotals(S.today), t=w.days.find(d=>d.day===S.today); return `<p class="figure"><strong>${num(w.earned)}</strong><span>de ${num(w.target)} pontos da meta da semana</span></p>${bar(w.target?w.earned/w.target:0,'volt')}<p class="muted small">Hoje: ${num(t.earned)} de ${num(t.possible)}. ${w.earned>=w.target&&w.target?'Meta batida.':`Faltam ${num(Math.max(0,w.target-w.earned))}.`}</p>`; },
@@ -1175,25 +1175,65 @@ function bookSheet(id) {
   sheet(r?'Livro':'Novo livro',`${prog}${pdf}<form id="book-form"><input type="hidden" name="book" value="${r?.id||''}">${input('title','Título','text',r?.title||'','maxlength="200" required')}<div class="form-grid">${input('author','Autor','text',d.author||'','maxlength="120"')}${input('pages','Páginas','number',d.pages||'','min="0" max="20000" inputmode="numeric"')}</div>${choice('status','Situação',{quero:'Quero ler',lendo:'Lendo',lido:'Lido'},d.status||'quero')}<p class="error" role="alert"></p><div class="actions">${r?`<button type="button" class="text-button danger" data-archive="${r.id}">${icon('archive')}Arquivar</button>`:''}<button type="submit" class="primary">Salvar</button></div></form>`,true);
 }
 
-/* ---- Diário: uma linha e uma nota por dia ---- */
+/* ---- Linha do tempo: por dia, uma linha, uma nota, uma foto e, às vezes, um marco ---- */
 const journal = day => side('journal').find(r=>r.day===day);
 const jText = r => r&&r.title!=='-'?r.title:'';
-function journalForm(day) {
-  const r=journal(day), now=r?.details.rating||0;
-  return `<form id="journal-form" class="journal-form"><input type="hidden" name="day" value="${day}"><div class="rate" role="group" aria-label="Nota do dia, de 1 a 5">${[1,2,3,4,5].map(n=>`<button type="button" class="${n===now?'on':''}" data-journal-rate="${n}" data-on="${day}" aria-pressed="${n===now}" aria-label="Nota ${n} de 5">${n}</button>`).join('')}</div><div class="journal-line"><input name="text" maxlength="200" placeholder="Uma linha sobre o dia" aria-label="Uma linha sobre o dia" value="${esc(jText(r))}" autocomplete="off" enterkeyhint="done"><button type="submit" class="icon-button" aria-label="Guardar a linha do dia">${icon('check')}</button></div><p class="error" role="alert"></p></form>`;
+const jMark = r => r?.details.milestone||'';
+const jPhoto = r => r?.details.photo?String(r.details.photo).split(' ')[1]||'1':'';
+const daySrc = (r,thumb) => `day.php?action=file&day=${r.day}&v=${jPhoto(r)}${thumb?'&size=thumb':''}`;
+async function dayApi(action,body) {
+  const form=body instanceof FormData, res=await fetch(`day.php?action=${action}`,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':S.csrf,...(form?{}:{'Content-Type':'application/json'})},body:form?body:JSON.stringify(body)});
+  const data=await res.json(); if(!data.ok)throw new Error(data.error||'Não foi possível guardar a foto.'); return data.data;
 }
-const journalCard = day => !modOn('diario')||day>S.today?'':card(day===S.today?'Como foi hoje?':`Como foi ${dayLabel(day)}?`,journalForm(day),'','journal-card');
+function journalForm(day) {
+  const r=journal(day), now=r?.details.rating||0, p=jPhoto(r);
+  return `<form id="journal-form" class="journal-form"><input type="hidden" name="day" value="${day}"><div class="rate" role="group" aria-label="Nota do dia, de 1 a 5">${[1,2,3,4,5].map(n=>`<button type="button" class="${n===now?'on':''}" data-journal-rate="${n}" data-on="${day}" aria-pressed="${n===now}" aria-label="Nota ${n} de 5">${n}</button>`).join('')}</div><div class="journal-line"><input name="text" maxlength="200" placeholder="Uma linha sobre o dia" aria-label="Uma linha sobre o dia" value="${esc(jText(r))}" autocomplete="off" enterkeyhint="done"><button type="submit" class="icon-button" aria-label="Guardar a linha do dia">${icon('check')}</button></div><div class="journal-shot">${p?`<button type="button" class="day-thumb" data-journal-day="${day}" aria-label="Abrir a foto do dia"><img src="${daySrc(r,true)}" alt=""></button>`:''}<label class="secondary compact file-label">${icon('camera')}${p?'Trocar a foto':'Foto do dia'}<input type="file" class="day-photo-file" data-day="${day}" accept="image/*" aria-label="Foto do dia"></label>${jMark(r)?`<span class="pill volt">${icon('flag')}${esc(jMark(r))}</span>`:''}</div><p class="error" role="alert"></p></form>`;
+}
+const journalCard = day => !modOn('diario')||day>S.today?'':card(day===S.today?'Como foi hoje?':`Como foi ${dayLabel(day)}?`,journalForm(day),jMark(journal(day))?'':`<button type="button" class="text-button" data-journal-day="${day}">${icon('flag')}Marco</button>`,'journal-card');
 function journalPut(day,rec) { S.side=[...S.side.filter(r=>!(r.kind==='journal'&&r.day===day)),...(rec?[rec]:[])]; S.reviews={}; const open=$('#quick-menu').open&&$('#quick-menu #journal-form'); render(); if(open)journalSheet(day); }
 async function journalSave(day,change) {
-  const now=journal(day), text='text' in change?change.text:jText(now), rating='rating' in change?change.rating:now?.details.rating||0;
-  const out=await api('journal',!text&&!rating?{day,remove:true}:{day,...change}); journalPut(day,out.record);
+  const now=journal(day), text='text' in change?change.text:jText(now), rating='rating' in change?change.rating:now?.details.rating||0, mark='milestone' in change?change.milestone:jMark(now);
+  const out=await api('journal',!text&&!rating&&!mark&&!jPhoto(now)?{day,remove:true}:{day,...change}); journalPut(day,out.record);
 }
-function journalSheet(day) { sheet(dayLabel(day),`${journalForm(day)}${journal(day)?`<button type="button" class="text-button danger" data-journal-remove="${day}">${icon('trash-2')}Apagar este dia</button>`:''}`); }
+function journalSheet(day) {
+  const r=journal(day), p=jPhoto(r);
+  sheet(dayLabel(day),`${p?`<img class="day-shot" src="${daySrc(r)}" alt="Foto de ${dayLabel(day)}">`:''}${journalForm(day)}<form id="milestone-form" class="journal-form mark-form"><input type="hidden" name="day" value="${day}"><p class="label">Marco do dia</p><div class="journal-line"><input name="milestone" maxlength="80" placeholder="Ex.: primeiros 5 km" aria-label="Marco do dia" value="${esc(jMark(r))}" autocomplete="off" enterkeyhint="done"><button type="submit" class="icon-button" aria-label="Guardar o marco">${icon('flag')}</button></div><p class="muted small">Só para os dias em que algo marcante aconteceu. Deixe vazio para tirar.</p><p class="error" role="alert"></p></form><div class="actions">${p?`<button type="button" class="text-button" data-day-unphoto="${day}">${icon('image-off')}Tirar a foto</button>`:''}${r?`<button type="button" class="text-button danger" data-journal-remove="${day}">${icon('trash-2')}Apagar este dia</button>`:''}</div>`);
+}
+// Marcos que o app percebe sozinho nos últimos 30 dias. Só viram marco quando a pessoa confirma.
+const markSkipped = () => { try { const v=JSON.parse(localStorage.getItem('cv-marcos-fora')||'[]'); return Array.isArray(v)?v:[]; } catch { return []; } };
+function markIdeas() {
+  const from=shift(S.today,-30), skip=markSkipped(), out=[];
+  for(const r of side('book'))if(r.details.status==='lido'&&r.details.finished)out.push([r.details.finished,`Terminei o livro ${r.title}`,`book:${r.id}`]);
+  for(const r of records('goal'))if(r.status==='done'&&r.details.completed_at)out.push([r.details.completed_at,`Meta batida: ${r.title}`,`goal:${r.id}`]);
+  for(const r of side('wish'))if(r.status==='done'&&r.details.completed_at)out.push([r.details.completed_at,`Comprei: ${r.title}`,`wish:${r.id}`]);
+  const all=runs();
+  if(all.length>1){const top=all.reduce((x,r)=>r.details.distance_m>x.details.distance_m?r:x);out.push([top.details.completed_at||top.day,`Corrida mais longa: ${dec(Math.round(top.details.distance_m/100)/10)} km`,`run:${top.id}`]);}
+  return out.filter(([day,,key])=>day>=from&&day<=S.today&&!skip.includes(key)&&!jMark(journal(day))).map(([day,title,key])=>({day,title:title.slice(0,80),key})).sort((x,y)=>y.day.localeCompare(x.day)).slice(0,4);
+}
+function tlItem(r,byMonth) {
+  const mark=jMark(r), text=jText(r), p=jPhoto(r);
+  return `<button type="button" class="tl-item ${mark?'is-mark':''}" data-journal-day="${r.day}"><span class="journal-day"><b>${r.day.slice(8)}</b><small>${byMonth?monthName(r.day.slice(0,7),false).slice(0,3):days[weekday(r.day)-1]}</small></span><span class="tl-body">${mark?`<b class="tl-mark">${icon('flag')}<span>${esc(mark)}</span></b>`:''}${text?`<span class="journal-text">${esc(text)}</span>`:mark?'':`<span class="journal-text"><i>${p?'Só a foto':'Só a nota'}</i></span>`}</span>${p?`<img class="tl-thumb" src="${daySrc(r,true)}" alt="" loading="lazy">`:''}${r.details.rating?`<b class="journal-rating">${r.details.rating}</b>`:''}</button>`;
+}
 function diarioTab() {
-  const m=S.journalMonth||thisMonth(), list=side('journal').filter(r=>r.day.startsWith(m)).sort((a,b)=>b.day.localeCompare(a.day)), rated=list.filter(r=>r.details.rating), avg=rated.reduce((n,r)=>n+r.details.rating,0)/(rated.length||1);
-  const nav=pager(monthName(m),'data-journal-shift="-1"',m<thisMonth()?'data-journal-shift="1"':'disabled');
-  const rows=list.map(r=>`<button type="button" class="journal-entry" data-edit="${r.id}"><span class="journal-day"><b>${r.day.slice(8)}</b><small>${days[weekday(r.day)-1]}</small></span><span class="journal-text">${jText(r)?esc(jText(r)):'<i>Só a nota</i>'}</span>${r.details.rating?`<b class="journal-rating">${r.details.rating}</b>`:''}</button>`).join('');
-  return `<div class="two"><div>${m===thisMonth()?journalCard(S.today):''}${journal(shift(S.today,-1))||m!==thisMonth()?'':`<button type="button" class="line-link" data-journal-day="${shift(S.today,-1)}">${icon('pen-line')}<span>Escrever a linha de ontem</span>${icon('chevron-right')}</button>`}</div><div>${card('Diário',`${rated.length?`<p class="figure"><strong>${dec(Math.round(avg*10)/10)}</strong><span>é a nota média de ${plural(rated.length,'dia','dias')}</span></p>`:''}${rows?`<div class="journal-list">${rows}</div>`:'<p class="muted">Nenhuma linha neste mês. Uma frase por dia já conta a história do ano.</p>'}`,nav)}</div></div>`;
+  const mode=S.tlMode||'mes', yearNow=Number(S.today.slice(0,4)), y=S.tlYear||yearNow, m=S.journalMonth||thisMonth(), all=side('journal');
+  const chips=`<div class="use-line tl-modes">${[['mes','Mês'],['marcos','Marcos'],['ano','Ano em fotos']].map(([k,label])=>`<button type="button" class="chip ${k===mode?'on':''}" aria-pressed="${k===mode}" data-tl-mode="${k}">${label}</button>`).join('')}</div>`;
+  const yearNav=pager(String(y),'data-tl-year="-1"',y<yearNow?'data-tl-year="1"':'disabled');
+  if(mode==='ano') {
+    const inYear=all.filter(r=>r.day.startsWith(`${y}-`)), byDay=new Map(inYear.map(r=>[r.day,r])), shots=inYear.filter(jPhoto).length, soFar=y<yearNow?(y%4===0&&(y%100!==0||y%400===0)?366:365):Math.round((dateObject(S.today)-dateObject(`${y}-01-01`))/864e5)+1;
+    const months=Array.from({length:12},(_,i)=>{
+      const mm=`${y}-${String(i+1).padStart(2,'0')}`, n=new Date(y,i+1,0).getDate();
+      const cells=Array.from({length:n},(_,d)=>{const day=`${mm}-${String(d+1).padStart(2,'0')}`, r=byDay.get(day), p=jPhoto(r);return `<button type="button" class="yr-cell ${jMark(r)?'is-mark':''} ${r&&!p?'has-line':''}" data-journal-day="${day}" ${day>S.today?'disabled':''} aria-label="${dayLabel(day)}${jMark(r)?`, marco: ${esc(jMark(r))}`:''}">${p?`<img src="${daySrc(r,true)}" alt="" loading="lazy">`:`<span>${d+1}</span>`}</button>`;}).join('');
+      return `<section class="yr-month"><h3>${monthName(mm,false)}</h3><div class="yr-grid">${'<i></i>'.repeat(weekday(`${mm}-01`)-1)}${cells}</div></section>`;
+    }).join('');
+    return `${chips}${card(`${y} em fotos`,`<p class="figure"><strong>${shots}</strong><span>${shots===1?'foto':'fotos'} em ${plural(soFar,'dia','dias')} do ano</span></p><div class="yr-months">${months}</div>`,yearNav)}`;
+  }
+  const marks=mode==='marcos', list=all.filter(r=>marks?r.day.startsWith(`${y}-`)&&jMark(r):r.day.startsWith(m)).sort((x,z)=>z.day.localeCompare(x.day)), rated=list.filter(r=>r.details.rating), avg=rated.reduce((n,r)=>n+r.details.rating,0)/(rated.length||1);
+  const nav=marks?yearNav:pager(monthName(m),'data-journal-shift="-1"',m<thisMonth()?'data-journal-shift="1"':'disabled');
+  const ideas=markIdeas(), ideasCard=ideas.length?card('Virou marco?',`<p class="muted small">O app percebeu isto. Só entra na linha do tempo se você marcar.</p>${ideas.map(x=>`<div class="idea"><span><b>${esc(x.title)}</b><small>${dayLabel(x.day)}</small></span><button type="button" class="secondary compact" data-mark-take="${x.key}">Marcar</button>${iconButton('x','Dispensar','data-mark-skip="'+x.key+'"')}</div>`).join('')}`):'';
+  const yesterday=shift(S.today,-1), last=journal(yesterday)||m!==thisMonth()?'':`<button type="button" class="line-link" data-journal-day="${yesterday}">${icon('pen-line')}<span>Completar o dia de ontem</span>${icon('chevron-right')}</button>`;
+  const empty=marks?'Nenhum marco neste ano ainda. Abra um dia e dê um título ao que foi marcante.':'Nada neste mês ainda. Uma foto e uma frase por dia já contam a história do ano.';
+  const figure=marks?(list.length?`<p class="figure"><strong>${list.length}</strong><span>${list.length===1?'marco':'marcos'} em ${y}</span></p>`:''):(rated.length?`<p class="figure"><strong>${dec(Math.round(avg*10)/10)}</strong><span>é a nota média de ${plural(rated.length,'dia','dias')}</span></p>`:'');
+  return `${chips}<div class="two"><div>${journalCard(S.today)}${last}${ideasCard}</div><div>${card(marks?'Marcos':'Linha do tempo',`${figure}${list.length?`<div class="tl-list">${list.map(r=>tlItem(r,marks)).join('')}</div>`:`<p class="muted">${empty}</p>`}`,nav)}</div></div>`;
 }
 
 /* ---- Dia mínimo: num dia ruim, só os essenciais contam ---- */
@@ -1237,7 +1277,7 @@ function runsSheet() {
 
 /* ---- Busca: uma caixa que procura em tudo ---- */
 const norm = s => String(s||'').toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-const searchGroups = {task:'Tarefas',habit:'Hábitos',event:'Agenda',workout:'Treinos',meal:'Refeições',note:'Notas',goal:'Metas',transaction:'Dinheiro',reward:'Recompensas',memory:'Memória',book:'Livros',journal:'Diário'};
+const searchGroups = {task:'Tarefas',habit:'Hábitos',event:'Agenda',workout:'Treinos',meal:'Refeições',note:'Notas',goal:'Metas',transaction:'Dinheiro',reward:'Recompensas',memory:'Memória',book:'Livros',journal:'Linha do tempo'};
 const searchMods = {event:'agenda',workout:'treino',meal:'alimentacao',note:'notas',goal:'metas',transaction:'dinheiro',reward:'recompensas',memory:'assistente',book:'livros',journal:'diario'};
 function searchSheet() {
   sheet('Buscar',`<label class="search search-big">${icon('search')}<input id="global-search" type="search" placeholder="Tarefa, nota, gasto, livro, roupa, conversa" aria-label="Buscar em tudo" autocomplete="off" enterkeyhint="search"></label><div id="search-results" aria-live="polite"><p class="muted">Procura em tarefas, hábitos, agenda, treinos, refeições, notas, metas, dinheiro, livros, diário, roupas, lista de compras e nas conversas com o assistente.</p></div>`,true);
@@ -1249,7 +1289,7 @@ function searchLocal(q) {
   for(const k of Object.keys(searchGroups)) {
     if(searchMods[k]&&!modOn(searchMods[k]))continue;
     const list=all.filter(r=>r.kind===k&&hit(`${r.title} ${r.details.notes||''} ${r.details.category||''} ${r.details.author||''} ${r.details.location||''}`)).sort((a,b)=>(b.day||'').localeCompare(a.day||''));
-    if(list.length)out.push([searchGroups[k],list.length,list.slice(0,6).map(r=>hitLine(`data-search-open="${r.id}"`,kinds[k][1],k==='journal'?jText(r)||`Nota ${r.details.rating}`:r.title,[k==='transaction'?monthName(r.day.slice(0,7)):r.day?dayLabel(r.day):'',k==='transaction'?currency(r.details.amount_cents):'',k==='book'?r.details.author:'',repeats(r)?'se repete':''].filter(Boolean).join(' · ')))]);
+    if(list.length)out.push([searchGroups[k],list.length,list.slice(0,6).map(r=>hitLine(`data-search-open="${r.id}"`,kinds[k][1],k==='journal'?jMark(r)||jText(r)||(r.details.rating?`Nota ${r.details.rating}`:'Foto do dia'):r.title,[k==='transaction'?monthName(r.day.slice(0,7)):r.day?dayLabel(r.day):'',k==='transaction'?currency(r.details.amount_cents):'',k==='book'?r.details.author:'',repeats(r)?'se repete':''].filter(Boolean).join(' · ')))]);
   }
   if(modOn('roupas')&&S.closet) {
     const pieces=S.closet.pieces.filter(p=>hit(p.name)), looks=S.closet.looks.filter(l=>hit(l.name));
@@ -1709,8 +1749,13 @@ const actions = {
   bookNew:()=>bookSheet(),
   bookUnfile:async b=>{await bookApi('remove',{id:b.dataset.bookUnfile});await refresh(true);bookSheet(b.dataset.bookUnfile);toast('PDF tirado. O livro continua na estante.');},
   journalRate:async b=>{const day=b.dataset.on,n=Number(b.dataset.journalRate),typed=$('[name=text]',b.closest('form'))?.value.trim()??jText(journal(day));await journalSave(day,{rating:journal(day)?.details.rating===n?0:n,text:typed});},
-  journalRemove:async b=>{const day=b.dataset.journalRemove;await api('journal',{day,remove:true});closeSheet();journalPut(day,null);toast('Dia apagado do diário.');},
+  journalRemove:async b=>{const day=b.dataset.journalRemove;await api('journal',{day,remove:true});closeSheet();journalPut(day,null);toast('Dia apagado da linha do tempo.');},
   journalDay:b=>journalSheet(b.dataset.journalDay),
+  tlMode:b=>{S.tlMode=b.dataset.tlMode;render();},
+  tlYear:b=>{S.tlYear=(S.tlYear||Number(S.today.slice(0,4)))+Number(b.dataset.tlYear);render();},
+  dayUnphoto:async b=>{const day=b.dataset.dayUnphoto,out=await dayApi('delete',{day});journalPut(day,out.record);toast('Foto tirada.');},
+  markTake:async b=>{const x=markIdeas().find(i=>i.key===b.dataset.markTake);if(!x)return;await journalSave(x.day,{milestone:x.title});toast('Marco guardado na linha do tempo.');},
+  markSkip:b=>{try{localStorage.setItem('cv-marcos-fora',JSON.stringify([...markSkipped(),b.dataset.markSkip].slice(-200)));}catch{}render();},
   journalShift:b=>{S.journalMonth=shiftMonth(S.journalMonth||thisMonth(),Number(b.dataset.journalShift));render();},
   minimalOpen:()=>minimalSheet(),
   minimalOff:async()=>{await api('minimal',{on:false});await refresh(true);toast('Dia mínimo desfeito. Tudo voltou para hoje.');},
@@ -1779,6 +1824,7 @@ document.addEventListener('change',async event=>{
     if(el.id==='book-file'){const id=el.dataset.for;status('saving');await bookUpload(id,file);await refresh(true);status('');bookSheet(id);toast('PDF guardado.');}
     if(el.id==='book-files'){const list=[...el.files];let ok=0;const bad=[];status('saving');for(const f of list){try{bookFits(f);const b=await api('save',{kind:'book',title:f.name.replace(/\.pdf$/i,'').replace(/[_]+/g,' ').trim().slice(0,200)||'Livro',day:'',details:{}});await bookUpload(b.id,f);ok++;}catch(e){bad.push(e.message);}}await refresh(true);status('');toast(bad.length?`${ok?`${plural(ok,'livro entrou','livros entraram')}. `:''}${bad[0]}`:`${plural(ok,'livro entrou','livros entraram')} na estante.`);}
     if(el.id==='meal-photo')await mealPhoto(file);
+    if(el.classList.contains('day-photo-file')){const day=el.dataset.day,body=new FormData();status('saving');body.append('foto',(await chatPhoto(file)).blob,'foto-do-dia');body.append('day',day);const out=await dayApi('upload',body);status('');journalPut(day,out.record);toast('Foto do dia guardada.');}
     if(el.id==='look-photo'){if(file.size>12582912)throw new Error('Imagem muito grande. O limite é 12 MB.');const id=el.dataset.for,body=new FormData();body.append('id',id);body.append('foto',file);status('saving');S.closet=await closetApi('look_photo',body);status('');render();lookSheet(id);toast('Foto guardada no look.');}
     if(el.id==='photo-file'){if(file.size>12582912)throw new Error('Imagem muito grande. O limite é 12 MB.');status('saving');const body=new FormData();body.append('foto',file);body.append('day',S.today);S.photos=await photoApi('upload',body);status('');render();toast('Foto guardada.');}
     if(el.id==='import-file'){if(file.size>5000000)throw new Error('Arquivo muito grande.');const r=await api('import',JSON.parse(await file.text()));await refresh();toast(importSummary(r.new_records,r.state));}
@@ -1821,7 +1867,8 @@ const forms = {
   'settings-form':async(form,fd)=>{await api('settings',{initial_balance_cents:cents(fd.get('balance')),categories:fd.get('categories').split('\n').map(s=>s.trim()).filter(Boolean)});await refresh();toast('Ajustes salvos.');},
   'book-form':async(form,fd)=>{const r=find(fd.get('book')),title=String(fd.get('title')||'').trim();const payload={kind:'book',title,day:'',details:{...(r?.details||{}),author:String(fd.get('author')||'').trim(),pages:Number(fd.get('pages'))||0,status:fd.get('status')}};if(r)Object.assign(payload,{id:r.id,revision:r.revision});const saved=await api('save',payload);await refresh(true);if(r){closeSheet();toast('Livro salvo.');}else{bookSheet(saved.id);toast('Livro na estante. Anexe o PDF se quiser.');}},
   'book-page-form':async(form,fd)=>{const r=find(fd.get('book'));const out=await api('book_progress',{id:r.id,page:Number(fd.get('page')),day:S.today});await refresh(true);closeSheet();if(out.finished)moment({big:'1',title:'Livro terminado',text:`${r.title} foi para os lidos.`,tone:'gold'});else toast(out.read?`${plural(out.read,'página','páginas')} hoje. Página guardada.`:'Página guardada.');},
-  'journal-form':async(form,fd)=>{const day=fd.get('day'),text=String(fd.get('text')||'').trim();if(!text&&!journal(day)?.details.rating)throw new Error('Escreva uma linha ou dê uma nota.');await journalSave(day,{text});toast('Guardado no diário.');},
+  'journal-form':async(form,fd)=>{const day=fd.get('day'),text=String(fd.get('text')||'').trim(),r=journal(day);if(!text&&!r?.details.rating&&!jMark(r)&&!jPhoto(r))throw new Error('Escreva uma linha ou dê uma nota.');await journalSave(day,{text});toast('Guardado na linha do tempo.');},
+  'milestone-form':async(form,fd)=>{const day=fd.get('day'),milestone=String(fd.get('milestone')||'').trim();await journalSave(day,{milestone});toast(milestone?'Marco guardado.':'Marco tirado.');},
   'minimal-form':async(form,fd,event)=>{const ids=fd.getAll('ids'),on=event.submitter?.value==='on';if(ids.length>3)throw new Error('Escolha até 3 essenciais.');if(on&&!ids.length)throw new Error('Escolha pelo menos 1 essencial.');await api('minimal',on?{ids,on:true}:{ids});await refresh(true);closeSheet();toast(on?'Dia mínimo ativado. Hoje só o essencial conta.':'Essenciais guardados.');},
   'runlog-form':async(form,fd)=>{const km=toNum(fd.get('km')),seconds=parseTime(fd.get('time'));if(km<=0)throw new Error('Informe a distância em km.');const saved=await api('run_log',{day:fd.get('day'),km,seconds});S.records=[...S.records.filter(r=>r.id!==saved.id),saved];S.reviews={};render();runsSheet();toast('Corrida registrada.');},
   'shop-form':async(form,fd)=>{const text=String(fd.get('text')||'').trim();if(!text)return;shopPut(await api('shopping',{add:text.split(',').map(x=>x.trim()).filter(Boolean)}));$('#shop-form input')?.focus();},

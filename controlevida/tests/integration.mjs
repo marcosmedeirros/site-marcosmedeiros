@@ -948,6 +948,33 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.equal((await json(await api('journal',{day:d(-1),remove:true}))).record,null);
     assert.equal((await get('bootstrap')).records.filter(r=>r.kind==='journal').length,1);
 
+    // Linha do tempo: o dia pode ser um marco e ter uma foto, guardada atrás da sessão.
+    j=(await json(await api('journal',{milestone:'Primeiros 5 km'}))).record;
+    assert.deepEqual([j.title,j.details.rating,j.details.milestone],['Outra frase',5,'Primeiros 5 km'],'a milestone keeps the line and the rating');
+    const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+    const fotoDoDia=(day,bytes=pixel,tipo='image/png',tk=token)=>{const f=new FormData();f.append('foto',new Blob([bytes],{type:tipo}),'dia.png');f.append('day',day);return request(`${base}/day.php?action=upload`,{method:'POST',headers:{'X-CSRF-Token':tk},body:f});};
+    assert.equal((await fotoDoDia(today,pixel,'image/png','errado')).status,403);
+    assert.equal((await fotoDoDia(today,Buffer.from('texto'),'text/plain')).status,400,'only real images');
+    assert.equal((await fotoDoDia(d(1))).status,400,'no photo for a day that has not come');
+    j=(await json(await fotoDoDia(today))).record;
+    assert.ok(j.details.photo,'the photo is on the day');
+    assert.deepEqual([j.title,j.details.milestone],['Outra frase','Primeiros 5 km'],'and nothing else changed');
+    let shot=await request(`${base}/day.php?action=file&day=${today}&size=thumb`);
+    assert.equal(shot.status,200); assert.ok(shot.headers.get('content-type').startsWith('image/')); assert.ok((await shot.arrayBuffer()).byteLength>0);
+    assert.equal((await fetch(`${base}/day.php?action=file&day=${today}`)).status,401,'only to whoever is signed in');
+    j=(await json(await api('journal',{text:'Frase nova'}))).record;
+    assert.ok(j.details.photo,'saving the line keeps the photo');
+    // Um dia só com a foto existe; tirar a foto apaga esse dia.
+    j=(await json(await fotoDoDia(d(-3)))).record;
+    assert.deepEqual([j.day,j.title],[d(-3),'-']);
+    const unphoto=day=>request(`${base}/day.php?action=delete`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify({day})});
+    assert.equal((await json(await unphoto(d(-3)))).record,null);
+    assert.equal((await request(`${base}/day.php?action=file&day=${d(-3)}`)).status,404);
+    j=(await json(await unphoto(today))).record;
+    assert.deepEqual([j.details.photo,j.details.milestone],[undefined,'Primeiros 5 km'],'the day stays without the photo');
+    assert.equal((await request(`${base}/day.php?action=file&day=${today}`)).status,404);
+    assert.equal((await get('bootstrap')).records.filter(r=>r.kind==='journal').length,1);
+
     // Dia mínimo: só os essenciais continuam valendo hoje; o resto ganha folga e volta ao desfazer.
     let agua=await json(await api('save',{kind:'habit',title:'Água mínima',day:d(-3),details:{recurrence:'daily'}}));
     let alongar=await json(await api('save',{kind:'habit',title:'Alongar',day:d(-3),details:{recurrence:'daily',weight:'pesado'}}));
@@ -1210,6 +1237,7 @@ test('Private hub: sessions, money, migration, ownership, OAuth and MCP',async t
     assert.ok(r1.out[1].books.some(b=>b.title==='Duna'));
     assert.deepEqual([r1.out[2].text,r1.out[2].rating],['Li um pouco',4]);
     assert.equal(r1.out[3].entries[0].text,'Li um pouco');
+    { const m=await rode([['diario',{acao:'registrar',milestone:'Terminei Duna'}],['diario',{acao:'listar'}],['diario',{acao:'registrar',milestone:''}]]); assert.deepEqual([m.out[0].text,m.out[0].milestone,m.out[0].has_photo],['Li um pouco','Terminei Duna',false]); assert.equal(m.out[1].entries[0].milestone,'Terminei Duna'); assert.deepEqual([m.out[2].text,m.out[2].milestone],['Li um pouco',''],'an empty milestone takes it off'); }
     assert.deepEqual([r1.out[4].today,r1.out[4].week_max],[false,2]);
     assert.deepEqual([r1.out[5].km,r1.out[5].seconds],[3,1200]);
     r1=await rode([['livros',{acao:'progresso',id:r1.out[0].book.id,page:50}],['diario',{acao:'registrar',day:r1.out[2].day,rating:0,text:''}]]);

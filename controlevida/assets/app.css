@@ -1215,6 +1215,36 @@ a.primary,a.secondary{text-decoration:none}
 .journal-text{font-size:15px;overflow-wrap:anywhere}
 .journal-text i{color:var(--faint)}
 .journal-rating{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent-text);font:700 14px var(--num)}
+/* Linha do tempo: foto do dia, marcos e o ano em fotos */
+.journal-shot{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.journal-shot .pill{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.day-thumb{width:46px;height:46px;border-radius:var(--r-sm);overflow:hidden;flex:none;padding:0}
+.day-thumb img,.tl-thumb,.yr-cell img{width:100%;height:100%;object-fit:cover;display:block}
+.day-shot{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:var(--r-sm);background:var(--surface-2);margin-bottom:14px}
+.mark-form{margin-top:16px}
+.mark-form .label{margin:0}
+.tl-list{display:grid}
+.tl-item{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:12px;align-items:center;min-height:60px;padding:9px 0;border-bottom:1px solid var(--line);text-align:left;width:100%}
+.tl-item:last-child{border-bottom:0}
+.tl-body{display:grid;gap:3px;min-width:0}
+.tl-thumb{width:48px;height:48px;border-radius:var(--r-sm)}
+.tl-mark{display:flex;align-items:center;gap:7px;font-size:15.5px;color:var(--accent-text);overflow-wrap:anywhere}
+.tl-mark svg{width:15px;height:15px;flex:none}
+.tl-mark span{min-width:0}
+.tl-item.is-mark{padding:12px 10px;margin:4px -10px;border-bottom:0;border-radius:var(--r-sm);background:var(--accent-soft)}
+.tl-item.is-mark .tl-thumb{width:76px;height:76px}
+.tl-item.is-mark .journal-rating{background:var(--surface)}
+.idea{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.idea span{flex:1;min-width:0;display:grid;overflow-wrap:anywhere;font-size:14.5px}
+.idea small{color:var(--faint)}
+.yr-months{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px 26px}
+.yr-month h3{font-size:13px;font-weight:700;text-transform:capitalize;color:var(--muted);margin:0 0 8px}
+.yr-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.yr-cell{aspect-ratio:1;border-radius:5px;background:var(--surface-2);overflow:hidden;padding:0;display:grid;place-items:center;font:600 11px var(--num);color:var(--faint);position:relative}
+.yr-cell:disabled{opacity:.35}
+.yr-cell.has-line{color:var(--ink)}
+.yr-cell.is-mark{outline:2px solid var(--accent);outline-offset:-2px}
+.yr-cell.is-mark:not(:has(img)){color:var(--accent-text)}
 
 /* ---- Dia mínimo ---- */
 .minimal-banner{display:flex;align-items:center;gap:12px;padding:12px 8px 12px 16px;margin:0 0 12px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--line-strong)}
