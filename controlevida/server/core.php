@@ -30,8 +30,11 @@ function cv_config(?array $install = null): array {
     return $config;
 }
 
-function cv_db(): PDO {
+// $fresh abre a conexão de novo: o MySQL fecha a que fica parada, e o chat espera o Claude por
+// dezenas de segundos sem falar com o banco.
+function cv_db(bool $fresh = false): PDO {
     static $db;
+    if ($fresh) $db = null;
     if ($db) return $db;
     $c = cv_config();
     $db = new PDO($c['dsn'], $c['db_user'] ?? null, $c['db_password'] ?? null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
@@ -67,8 +70,15 @@ function cv_schema(): void {
 }
 
 function cv_query(string $sql, array $values = []): PDOStatement {
-    $stmt = cv_db()->prepare($sql);
-    $stmt->execute($values);
+    try {
+        $stmt = cv_db()->prepare($sql);
+        $stmt->execute($values);
+    } catch (PDOException $e) {
+        // 2006 e 2013: o servidor fechou a conexão. Fora de uma transação, reconectar e repetir é seguro.
+        if (cv_db()->inTransaction() || (!in_array((int)($e->errorInfo[1] ?? 0), [2006, 2013], true) && stripos($e->getMessage(), 'gone away') === false)) throw $e;
+        $stmt = cv_db(true)->prepare($sql);
+        $stmt->execute($values);
+    }
     return $stmt;
 }
 
