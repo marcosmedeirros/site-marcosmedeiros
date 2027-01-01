@@ -130,6 +130,20 @@ function cv_chat_mend(array $messages): array {
     return $out;
 }
 
+// A API recusou ou não respondeu: em vez de "tente novamente", diz o que houve e o que fazer.
+// A mensagem da API entra só no log e, cortada, no caso que não tem explicação pronta.
+function cv_chat_api_fail(\Anthropic\Core\Exceptions\APIException $e): void {
+    $msg = (string)$e->getMessage(); $x = 'Anthropic\\Core\\Exceptions\\';
+    error_log('ControleVida chat API: ' . get_class($e) . ' ' . mb_substr($msg, 0, 400));
+    if (stripos($msg, 'credit balance') !== false || is_a($e, $x . 'PaymentRequiredException')) cv_fail('Os créditos da sua conta na API do Claude acabaram. Coloque créditos em console.anthropic.com → Billing e mande a mensagem de novo.', 402);
+    if (is_a($e, $x . 'RateLimitException')) cv_fail('A API do Claude recusou por limite de uso da sua conta (muitos tokens em pouco tempo). Espere um minuto e tente de novo; se continuar, a conversa de hoje ficou grande demais para o limite da conta.', 429);
+    if (is_a($e, $x . 'AuthenticationException') || is_a($e, $x . 'PermissionDeniedException')) cv_fail('A API do Claude recusou a chave. Confira a chave em Ajustes → Assistente.', 409);
+    if (is_a($e, $x . 'OverloadedException') || is_a($e, $x . 'InternalServerException')) cv_fail('A API do Claude está instável agora. Tente de novo em alguns minutos.', 503);
+    if (is_a($e, $x . 'APIConnectionException')) cv_fail('O Claude demorou demais para responder ou a conexão caiu. Tente de novo.', 504);
+    if (stripos($msg, 'prompt is too long') !== false || is_a($e, $x . 'ContentTooLargeException')) cv_fail('A conversa de hoje ficou grande demais para o Claude ler. Amanhã ela recomeça sozinha.', 413);
+    cv_fail('A API do Claude recusou o pedido: ' . mb_substr(preg_replace('/\s+/', ' ', $msg), 0, 240), 502);
+}
+
 // One turn: the person's message in, the assistant's reply out, tools run in between.
 function cv_chat_send(string $user, string $text, ?callable $photos = null): array {
     $text = trim(cv_text($text, 8000));
@@ -157,7 +171,7 @@ function cv_chat_send(string $user, string $text, ?callable $photos = null): arr
     $changed = []; $reply = ''; $usage = ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0, 'calls' => 0];
 
     for ($step = 0; $step < CV_CHAT_MAX_STEPS; $step++) {
-        $res = $client->beta->messages->create(
+        try { $res = $client->beta->messages->create(
             model: CV_CHAT_MODEL,
             maxTokens: 16000,
             messages: $messages,
@@ -172,7 +186,7 @@ function cv_chat_send(string $user, string $text, ?callable $photos = null): arr
             // A safety refusal is retried on another model instead of leaving the person without an answer.
             betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
             fallbacks: 'default',
-        );
+        ); } catch (\Anthropic\Core\Exceptions\APIException $e) { cv_chat_api_fail($e); }
         $u = $res->usage;
         $usage['calls']++; $usage['input'] += (int)$u->inputTokens; $usage['output'] += (int)$u->outputTokens;
         $usage['cache_read'] += (int)($u->cacheReadInputTokens ?? 0); $usage['cache_write'] += (int)($u->cacheCreationInputTokens ?? 0);
